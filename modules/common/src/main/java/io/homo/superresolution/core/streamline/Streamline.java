@@ -42,11 +42,11 @@ public final class Streamline {
     private static boolean interposerLoadAttempted;
     private static boolean interposerLoaded;
     private static Path loadedInterposerPath;
-#if MC_VER >= MC_26_3
+    #if MC_VER >= MC_26_3
     private static boolean sdlVulkanLoaderAttempted;
     private static boolean sdlVulkanLoaderReady;
     private static boolean sdlVulkanLoaderLeaseHeld;
-#endif
+    #endif
     private static StreamlineSession defaultSession;
     private static StreamlineTypes.FrameToken currentFrame;
 
@@ -96,7 +96,7 @@ public final class Streamline {
         return true;
     }
 
-#if MC_VER >= MC_26_3
+    #if MC_VER >= MC_26_3
     /**
      * SDL loads its Vulkan library while Minecraft constructs the Vulkan presentation window,
      * before onClientStarted() calls prepareEarly(). Pin SDL to Streamline's interposer first.
@@ -163,7 +163,7 @@ public final class Streamline {
         SDLVulkan.SDL_Vulkan_UnloadLibrary();
         sdlVulkanLoaderLeaseHeld = false;
     }
-#endif
+    #endif
 
     public static synchronized boolean prepareEarly() {
         if (!PresentationBackendManager.shouldInitializeStreamline()) {
@@ -186,7 +186,7 @@ public final class Streamline {
         if (!PresentationBackendManager.shouldInitializeStreamline()) {
             return false;
         }
-#if MC_VER >= MC_26_3
+        #if MC_VER >= MC_26_3
         if (sdlVulkanLoaderAttempted
                 && !sdlVulkanLoaderReady
                 && !B3DVulkanBridge.isB3DVulkanBackend()) {
@@ -195,7 +195,7 @@ public final class Streamline {
             );
             return false;
         }
-#endif
+        #endif
         if (isInitialized()) {
             return true;
         }

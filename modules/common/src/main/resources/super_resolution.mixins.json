@@ -85,6 +85,7 @@
         "presentation.v26_3.MinecraftVulkanDeviceSetupMixin",
         "presentation.v26_3.MinecraftVulkanQueueSubmitMixin",
         "presentation.v26_3.MinecraftVulkanQueueWaitMixin",
+        "presentation.v26_3.MinecraftVulkanStreamline",
         "presentation.v26_3.VulkanPresentationGameRendererCaptureMixin",
         "presentation.v26_3.VulkanPresentationGlDeviceMixin",
         "presentation.v26_3.VulkanPresentationMinecraftBackendMixin",

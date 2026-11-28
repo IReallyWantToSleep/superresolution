@@ -123,9 +123,11 @@ public final class SuperResolution implements Destroyable {
         gameIsStarted = true;
         instance = new SuperResolution();
         OptiScalerLoader.loadConfiguredDll();
+        #if IS_VULKAN == 0
         if (PresentationBackendManager.shouldInitializeStreamline() && !Streamline.prepareEarly()) {
             LOGGER.warn("Streamline is unavailable; falling back to non-Streamline backends.");
         }
+        #endif
         SuperResolution.check();
         SuperResolution.preInit();
         SuperResolution.initRendering();

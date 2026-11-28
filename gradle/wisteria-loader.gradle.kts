@@ -4,6 +4,7 @@ import net.neoforged.moddevgradle.dsl.ModDevExtension
 import net.neoforged.moddevgradle.dsl.NeoForgeExtension
 import net.neoforged.moddevgradle.legacyforge.dsl.LegacyForgeExtension
 import net.neoforged.moddevgradle.legacyforge.dsl.MixinExtension
+import org.gradle.kotlin.dsl.add
 import org.gradle.language.jvm.tasks.ProcessResources
 import utils.SrLoader
 import utils.configureSrLoaderDependencies
@@ -27,7 +28,14 @@ val clientDirectory = rootProject.layout.projectDirectory.dir("runs/${loader.id}
 val metadata = wisteriaCommon.extra["wisteriaMetadata"] as Properties
 val modId = metadata.getProperty("mod_id")
 val srModId = rootProject.property("mod_id").toString()
-
+val graphicsBackend = providers.gradleProperty("sr.graphicsBackend")
+    .orElse(if (gradle.extensions.extraProperties["isVulkan"] == true) "vulkan" else "opengl").get().lowercase()
+require(graphicsBackend in setOf("opengl", "vulkan")) {
+    "sr.graphicsBackend must be opengl or vulkan"
+}
+require(graphicsBackend != "vulkan" || gradle.extensions.extraProperties["isVulkan"] == true) {
+    "The Vulkan development backend requires a .vk version configuration"
+}
 group = wisteriaCommon.group
 version = wisteriaCommon.version
 base.archivesName.set("$modId-${loader.id}-${config.common.modArtifactMinecraftVer}")
@@ -46,6 +54,8 @@ fun configureModDev(extension: ModDevExtension) = with(extension) {
             client()
             gameDirectory.set(clientDirectory)
             jvmArguments.add("-Dmixin.debug.export=true")
+            programArguments.add("--graphicsBackend=$graphicsBackend")
+
             if (loader == SrLoader.NEOFORGE) {
                 jvmArguments.add("-Dsodium.checks.issue2561=false")
                 jvmArguments.add("-XX:+CreateMinidumpOnCrash")
@@ -90,7 +100,7 @@ when (loader) {
                     "-XX:+CreateMinidumpOnCrash", "--enable-preview", "--enable-native-access=ALL-UNNAMED",
                     "-Dmixin.debug.export=true", "-Dsodium.checks.issue2561=false",
                 )
-                programArguments.addAll("--graphicsBackend=opengl", "--renderDebugLabels=true")
+                programArguments.addAll("--graphicsBackend=$graphicsBackend", "--renderDebugLabels=true")
             }
         }
     }
