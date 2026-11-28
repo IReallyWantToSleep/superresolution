@@ -18,29 +18,27 @@
 
 package io.homo.superresolution.common.presentation.capture;
 
+import io.homo.superresolution.common.minecraft.handler.RenderHandlerManager;
 import io.homo.superresolution.common.perf.PerformanceTracker;
 import io.homo.superresolution.common.presentation.window.PresentationWindowState;
 import io.homo.superresolution.common.upscale.InteropResourcesPreprocessor;
 import io.homo.superresolution.core.RenderSystems;
-import io.homo.superresolution.core.graphics.impl.texture.ITexture;
-import io.homo.superresolution.core.graphics.impl.texture.TextureDescription;
-import io.homo.superresolution.core.graphics.impl.texture.TextureFormat;
-import io.homo.superresolution.core.graphics.impl.texture.TextureType;
-import io.homo.superresolution.core.graphics.impl.texture.TextureUsages;
+import io.homo.superresolution.core.graphics.impl.texture.*;
 import io.homo.superresolution.core.graphics.opengl.GlState;
 import io.homo.superresolution.core.graphics.opengl.texture.GlImportableTexture2D;
 import io.homo.superresolution.core.graphics.vulkan.VkGlInteropSemaphore;
 import io.homo.superresolution.core.graphics.vulkan.VulkanDevice;
 import io.homo.superresolution.core.graphics.vulkan.VulkanTexture;
-#if MC_VER >= MC_26_3
-import org.lwjgl.sdl.SDLVideo;
-#else
 import org.lwjgl.glfw.GLFW;
-#endif
 import org.lwjgl.opengl.GL11;
 
 import static org.lwjgl.opengl.EXTSemaphore.GL_LAYOUT_TRANSFER_DST_EXT;
 import static org.lwjgl.opengl.EXTSemaphore.GL_LAYOUT_TRANSFER_SRC_EXT;
+
+#if MC_VER >= MC_26_3
+import org.lwjgl.sdl.SDLVideo;
+#else
+#endif
 
 final class FrameTextureResource {
     private static final int CAPTURE_FLIP_TEXTURE_UNITS = 1;
@@ -60,6 +58,12 @@ final class FrameTextureResource {
         this.label = label;
     }
 
+    private static void requireTexture2D(ITexture source) {
+        if (source == null || source.getTextureType() != TextureType.Texture2D) {
+            throw new IllegalArgumentException("Frame capture only supports non-null 2D textures");
+        }
+    }
+
     void beginFrame() {
         valid = false;
     }
@@ -69,12 +73,26 @@ final class FrameTextureResource {
         TextureFormat format = source.getTextureFormat().isDepth()
                 ? TextureFormat.R32F
                 : source.getTextureFormat();
-        ensureOwned(source.getWidth(), source.getHeight(), format);
+        if (motionVector || source.getTextureFormat().isDepth()) {
+            ensureOwned(
+                    RenderHandlerManager.getRenderWidth(),
+                    RenderHandlerManager.getRenderHeight(),
+                    format
+            );
+        } else {
+            ensureOwned(
+                    source.getWidth(),
+                    source.getHeight(),
+                    format
+            );
+        }
         awaitOwnedRelease();
         PerformanceTracker.push(PerformanceTracker.GL_CAPTURE_FLIP);
-        try (GlState ignored = new GlState(
-                GlState.STATE_PROGRAM | GlState.STATE_ACTIVE_TEXTURE | GlState.STATE_TEXTURES,
-                CAPTURE_FLIP_TEXTURE_UNITS)) {
+        try (
+                GlState ignored = new GlState(
+                        GlState.STATE_PROGRAM | GlState.STATE_ACTIVE_TEXTURE | GlState.STATE_TEXTURES,
+                        CAPTURE_FLIP_TEXTURE_UNITS)
+        ) {
             if (motionVector) {
                 InteropResourcesPreprocessor.flipMotionVectorY(source, glTexture);
             } else {
@@ -184,7 +202,7 @@ final class FrameTextureResource {
         if (SDLVideo.SDL_GL_GetCurrentWindow() != PresentationWindowState.renderHandle()) {
         #else
         if (GLFW.glfwGetCurrentContext() != PresentationWindowState.renderHandle()) {
-        #endif
+            #endif
             throw new IllegalStateException("Capture texture creation requires the hidden OpenGL render context");
         }
 
@@ -231,11 +249,5 @@ final class FrameTextureResource {
         release = null;
         ownsResources = false;
         releasePending = false;
-    }
-
-    private static void requireTexture2D(ITexture source) {
-        if (source == null || source.getTextureType() != TextureType.Texture2D) {
-            throw new IllegalArgumentException("Frame capture only supports non-null 2D textures");
-        }
     }
 }
