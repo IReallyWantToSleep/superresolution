@@ -63,7 +63,7 @@ Minecraft 26.3 的 Fabric `26.3.vk` 构建支持 Iris 原生 Vulkan。FSR 1、AM
 
 # 有问题？
 
-在[这里](https://github.com/187J3X1-114514/superresolution/issues)打开一个issues
+在[这里](https://github.com/187J3X1-114514/superresolution/issues)打开一个issue
 
 # 赞助
 

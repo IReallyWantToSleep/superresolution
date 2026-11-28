@@ -18,6 +18,7 @@
 
 package io.homo.superresolution.core.gui;
 
+import net.minecraft.client.Minecraft;
 import io.homo.superresolution.common.config.SuperResolutionConfig;
 import io.homo.superresolution.core.gui.core.AbstractWidget;
 import io.homo.superresolution.core.gui.core.frame.Frame;
@@ -26,7 +27,7 @@ import io.homo.superresolution.thirdparty.yoga.appliedenergistics.yoga.YogaNode;
 #if MC_VER < MC_26_1
 import net.minecraft.client.gui.GuiGraphics;
 #endif
-import net.minecraft.client.Minecraft;
+
 #if MC_VER >= MC_26_3
 import org.lwjgl.sdl.SDLMouse;
 #endif
@@ -253,7 +254,10 @@ public abstract class WidgetEventScreen<T> extends Screen {
     #if MC_VER <= MC_1_20_1
     @Override
     public void renderBackground(GuiGraphics guiGraphics) {
-        return;
+        if (Minecraft.getInstance().level != null) {
+            return;
+        }
+        this.renderDirtBackground(guiGraphics);
     }
 
     #else
@@ -282,8 +286,11 @@ public abstract class WidgetEventScreen<T> extends Screen {
         if (Minecraft.getInstance().level != null) {
             return;
         }
-        super.extractBlurredBackground(guiGraphics,mouseX,mouseY,partialTick);
+        #if MC_VER <= MC_1_21_11
+        this.renderPanorama(guiGraphics, partialTick);
+        #endif
     }
+
     #endif
 
     #endif

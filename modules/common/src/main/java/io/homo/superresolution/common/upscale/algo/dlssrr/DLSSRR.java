@@ -49,7 +49,6 @@ import static io.homo.superresolution.api.interop.InteropResourceRequirement.Siz
 import static io.homo.superresolution.api.interop.InteropResourceRequirement.Presence.Optional;
 import static io.homo.superresolution.api.interop.InteropResourceType.OutputColor;
 
-/** NVIDIA DLSS Ray Reconstruction implementation. */
 public class DLSSRR extends VulkanInteropAlgorithm {
     private static final EnumSet<InputResourceType> SUPPLEMENTAL_TYPES = EnumSet.of(
             InputResourceType.DiffuseAlbedo,

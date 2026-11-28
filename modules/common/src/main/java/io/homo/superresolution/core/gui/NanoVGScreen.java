@@ -230,7 +230,11 @@ public abstract class NanoVGScreen<T> extends WidgetEventScreen<T> {
     }
 
     public void drawBefore(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-        //super.renderBackground(guiGraphics);
+        #if MC_VER < MC_1_21_1
+        super.renderBackground(guiGraphics);
+        #elif MC_VER <= MC_1_21_11
+        super.renderBackground(guiGraphics,mouseX,mouseY,delta);
+        #endif
     }
     #endif
 

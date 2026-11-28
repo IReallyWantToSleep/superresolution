@@ -18,6 +18,8 @@
 
 package io.homo.superresolution.common.presentation.capture;
 
+import io.homo.superresolution.common.minecraft.handler.RenderHandlerManager;
+import io.homo.superresolution.common.minecraft.handler.RenderHandlerManager;
 import io.homo.superresolution.common.perf.PerformanceTracker;
 import io.homo.superresolution.common.presentation.window.PresentationWindowState;
 import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
@@ -84,12 +86,26 @@ final class FrameTextureResource {
         TextureFormat format = source.getTextureFormat().isDepth()
                 ? TextureFormat.R32F
                 : source.getTextureFormat();
-        ensureOwned(source.getWidth(), source.getHeight(), format);
+        if (motionVector || source.getTextureFormat().isDepth()) {
+            ensureOwned(
+                    RenderHandlerManager.getRenderWidth(),
+                    RenderHandlerManager.getRenderHeight(),
+                    format
+            );
+        } else {
+            ensureOwned(
+                    source.getWidth(),
+                    source.getHeight(),
+                    format
+            );
+        }
         awaitOwnedRelease();
         PerformanceTracker.push(PerformanceTracker.GL_CAPTURE_FLIP);
-        try (GlState ignored = new GlState(
-                GlState.STATE_PROGRAM | GlState.STATE_ACTIVE_TEXTURE | GlState.STATE_TEXTURES,
-                CAPTURE_FLIP_TEXTURE_UNITS)) {
+        try (
+                GlState ignored = new GlState(
+                        GlState.STATE_PROGRAM | GlState.STATE_ACTIVE_TEXTURE | GlState.STATE_TEXTURES,
+                        CAPTURE_FLIP_TEXTURE_UNITS)
+        ) {
             if (motionVector) {
                 InteropResourcesPreprocessor.flipMotionVectorY(source, glTexture);
             } else {
