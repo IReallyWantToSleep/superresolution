@@ -254,7 +254,10 @@ public abstract class WidgetEventScreen<T> extends Screen {
     #if MC_VER <= MC_1_20_1
     @Override
     public void renderBackground(GuiGraphics guiGraphics) {
-        return;
+        if (Minecraft.getInstance().level != null) {
+            return;
+        }
+        this.renderDirtBackground(guiGraphics);
     }
 
     #else
