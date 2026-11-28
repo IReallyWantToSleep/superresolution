@@ -286,7 +286,7 @@ public abstract class WidgetEventScreen<T> extends Screen {
         if (Minecraft.getInstance().level != null) {
             return;
         }
-        #if MC_VER < MC_1_21_11
+        #if MC_VER <= MC_1_21_11
         this.renderPanorama(guiGraphics, partialTick);
         #endif
     }
