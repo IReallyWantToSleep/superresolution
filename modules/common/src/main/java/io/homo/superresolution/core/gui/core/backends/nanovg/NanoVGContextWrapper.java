@@ -41,6 +41,7 @@ import org.joml.Vector2f;
 import org.lwjgl.opengl.GL42;
 
 import static org.lwjgl.opengl.GL30.*;
+import static org.lwjgl.opengl.GL30.glBindFramebuffer;
 
 public class NanoVGContextWrapper {
 
@@ -118,6 +119,9 @@ public class NanoVGContextWrapper {
             }
             ((GlFrameBuffer) frameBuffer).resizeFrameBuffer((int) screenSize.x, (int) screenSize.y);
         }
+        Gl.DSA.clearNamedFramebufferfv((int) frameBuffer.handle(), GL_COLOR, 0, new float[]{0,0,0,0});
+        Gl.DSA.clearNamedFramebufferfi((int) frameBuffer.handle(), GL_DEPTH_STENCIL, 0, 0,0);
+
         Gl.DSA.blitFramebuffer(
                 (int) RenderHandlerManager.getOriginRenderTarget().handle(),
                 (int) frameBuffer.handle(),
