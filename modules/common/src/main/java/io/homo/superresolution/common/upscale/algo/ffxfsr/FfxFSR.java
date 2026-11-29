@@ -73,11 +73,6 @@ public class FfxFSR extends SRApiAlgorithm {
                 case V2 -> 0x8000002;
                 case V3 -> 0x8000003;
             };
-            if (B3DVulkanBridge.isB3DVulkanBackend() && configuredVersion == FSRVersion.V3) {
-                SuperResolution.LOGGER.warn(
-                        "FSR3 Vulkan native initialization is disabled for the borrowed Minecraft device; using FSR2 Vulkan provider");
-                providerId = 0x8000002;
-            }
             SRReturnCode providerCode = SuperResolutionNativeAPI.srGetUpscaleProvider(provider, providerId);
             SuperResolution.LOGGER.info("FSR provider (0x{}) acquisition: {}", Integer.toHexString(providerId), providerCode);
 
