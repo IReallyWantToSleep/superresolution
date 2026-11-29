@@ -44,6 +44,18 @@
                     "name": "fabric-permissions-api",
                     "version": "0.6.1",
                     "minecraft_version": "1.21.11"
+                },
+                {
+                    "name": "entity-model-features",
+                    "version": "3.3.12-fabric-26.3"
+                },
+                {
+                    "name": "entitytexturefeatures",
+                    "version": "7.2.7-fabric-26.3"
+                },
+                {
+                    "name": "continuity",
+                    "version": "3.0.1+26.3"
                 }
             ]
         },
@@ -70,6 +82,14 @@
                     "version": "2.4.5-b-1.21.11",
                     "compileOnly": true,
                     "minecraft_version": "1.21.11"
+                },
+                {
+                    "name": "entity-model-features",
+                    "version": "3.3.12-neoforge-26.3"
+                },
+                {
+                    "name": "entitytexturefeatures",
+                    "version": "7.2.7-neoforge-26.3"
                 }
             ],
             "local": [

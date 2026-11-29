@@ -20,6 +20,7 @@
         "VelocityCacheHolderMixin",
         "VelocityEntityStateAccessMixin",
         "VertexConsumerBakedQuadMixin",
+        "compat.EMFModelPartTransformVelocityMixin",
         "feature.BlockModelFeatureRendererVelocityMixin",
         "feature.CustomFeatureRendererVelocityMixin",
         "feature.ItemFeatureRendererVelocityMixin",

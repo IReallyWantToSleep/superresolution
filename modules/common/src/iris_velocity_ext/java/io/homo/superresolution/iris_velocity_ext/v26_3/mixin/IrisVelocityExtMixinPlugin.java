@@ -38,7 +38,13 @@ public class IrisVelocityExtMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return Platform.currentPlatform != null && Platform.currentPlatform.isInstallIris();
+        if (Platform.currentPlatform == null || !Platform.currentPlatform.isInstallIris()) {
+            return false;
+        }
+        if (mixinClassName.equals("io.homo.superresolution.iris_velocity_ext.v26_3.mixin.compat.EMFModelPartTransformVelocityMixin")) {
+            return Platform.currentPlatform.isModLoaded("entity_model_features");
+        }
+        return true;
     }
 
     @Override
