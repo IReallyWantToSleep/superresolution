@@ -20,6 +20,7 @@ package io.homo.superresolution.core.graphics.vulkan;
 
 import io.homo.superresolution.core.graphics.impl.command.*;
 import io.homo.superresolution.core.graphics.impl.device.IDevice;
+import io.homo.superresolution.core.graphics.impl.texture.ITexture;
 import io.homo.superresolution.core.impl.Destroyable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -27,6 +28,7 @@ import org.lwjgl.vulkan.VkCommandBufferBeginInfo;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -44,10 +46,14 @@ public class VulkanCommandBuffer implements ICommandBuffer {
     protected boolean externalSubmission;
     protected boolean borrowedRecording;
     protected long submissionGeneration;
+    protected long transientResourceGeneration;
     protected VkCommandBuffer nativeCommandBuffer;
     protected VulkanRenderPass activeRenderPass;
     protected VulkanGraphicsPipeline boundGraphicsPipeline;
     protected VulkanComputePipeline boundComputePipeline;
+    protected Map<ITexture, VulkanResourceState> graphicsTextureBindings = Map.of();
+    protected Map<ITexture, VulkanResourceState> computeTextureBindings = Map.of();
+    protected final Map<ITexture, VulkanResourceState> renderPassTextureAccesses = new IdentityHashMap<>();
     protected boolean renderPassActive;
     protected long boundGraphicsPipelineHandle = VK_NULL_HANDLE;
     protected long boundComputePipelineHandle = VK_NULL_HANDLE;
@@ -482,10 +488,11 @@ public class VulkanCommandBuffer implements ICommandBuffer {
             return;
         }
         transientResources.add(destroyable);
+        transientResourceGeneration = submissionGeneration + 1L;
     }
 
     synchronized void destroyTransientResourcesIfComplete() {
-        if (!transientResources.isEmpty() && !isInFlight()) {
+        if (!transientResources.isEmpty() && transientResourceGeneration <= submissionGeneration && !isInFlight()) {
             destroyTransientResources();
         }
     }
@@ -509,6 +516,9 @@ public class VulkanCommandBuffer implements ICommandBuffer {
         activeRenderPass = null;
         boundGraphicsPipeline = null;
         boundComputePipeline = null;
+        graphicsTextureBindings = Map.of();
+        computeTextureBindings = Map.of();
+        renderPassTextureAccesses.clear();
         renderPassActive = false;
     }
 

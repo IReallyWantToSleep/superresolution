@@ -28,6 +28,18 @@ public record VulkanResourceState(
         int stageMask,
         ResourceAccessType accessType
 ) {
+    boolean requiresBarrier(VulkanResourceState target) {
+        if (layout != target.layout) {
+            return true;
+        }
+        return layout != VK_IMAGE_LAYOUT_GENERAL
+                && (accessType.includesWrite() || target.accessType.includesWrite());
+    }
+
+    boolean conflictsWith(VulkanResourceState target) {
+        return accessType.includesWrite() || target.accessType.includesWrite();
+    }
+
     public static final VulkanResourceState UNDEFINED = new VulkanResourceState(
             VK_IMAGE_LAYOUT_UNDEFINED,
             0,

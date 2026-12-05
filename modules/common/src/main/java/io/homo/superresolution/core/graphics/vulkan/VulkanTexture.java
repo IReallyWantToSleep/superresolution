@@ -20,6 +20,8 @@ package io.homo.superresolution.core.graphics.vulkan;
 
 import io.homo.superresolution.api.platform.OperatingSystemType;
 import io.homo.superresolution.common.SuperResolution;
+import io.homo.superresolution.core.graphics.impl.command.CommandBufferBehavior;
+import io.homo.superresolution.core.graphics.impl.command.CommandPoolFlags;
 import io.homo.superresolution.core.graphics.impl.texture.*;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
@@ -84,6 +86,24 @@ public class VulkanTexture implements ITexture, VulkanLayoutTracked {
             createImageView(stack);
             updateDebugLabels();
         }
+        if (usesGeneralLayout()) {
+            VulkanCommandPool pool = device.createCommandPool(CommandPoolFlags.Transient);
+            try {
+                VulkanCommandBuffer commands = pool.createCommandBuffer(CommandBufferBehavior.OneTimeSubmit);
+                commands.begin();
+                transitionImageLayout(commands, VK_IMAGE_LAYOUT_GENERAL,
+                        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0);
+                commands.end();
+                commands.submit(device);
+            } finally {
+                pool.destroy();
+            }
+        }
+    }
+
+    @Override
+    public boolean usesGeneralLayout() {
+        return !isExternal && !exportable;
     }
 
     private String debugBaseLabel() {

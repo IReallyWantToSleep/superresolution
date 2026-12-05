@@ -566,7 +566,6 @@ public final class NanoVGRhiBridge {
             for (DrawCommand drawCommand : drawCommands) {
                 executeDrawCommand(device, commandBuffer, renderState, drawCommand);
             }
-            commandBuffer.memoryBarrier(MemoryBarrierType.ALL);
             renderState.endIfNeeded(commandBuffer);
             if (ownedCommandBuffer) {
                 commandBuffer.end();

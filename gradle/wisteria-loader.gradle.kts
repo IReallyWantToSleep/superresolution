@@ -101,6 +101,7 @@ when (loader) {
                     "-Dmixin.debug.export=true", "-Dsodium.checks.issue2561=false",
                 )
                 programArguments.addAll("--graphicsBackend=$graphicsBackend", "--renderDebugLabels=true")
+                programArguments.add("--vulkanValidation=true")
             }
         }
     }

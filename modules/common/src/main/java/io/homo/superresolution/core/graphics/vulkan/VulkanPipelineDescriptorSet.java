@@ -335,10 +335,7 @@ public class VulkanPipelineDescriptorSet extends PipelineDescriptorSet {
     }
 
     private static int descriptorLayout(ITexture texture, int fallback) {
-        ITexture tracked = texture instanceof ITextureView view ? view.getParent() : texture;
-        return tracked instanceof VulkanExternalTexture external && external.isFixedLayout()
-                ? external.getCurrentLayout()
-                : fallback;
+        return VulkanLayoutTracked.layoutFor(texture, fallback);
     }
 
     public record DescriptorLayoutKey(List<DescriptorLayoutBindingKey> bindings) {
