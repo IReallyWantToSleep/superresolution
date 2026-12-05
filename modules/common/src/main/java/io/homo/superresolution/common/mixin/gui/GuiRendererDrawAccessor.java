@@ -27,6 +27,9 @@ public interface GuiRendererDrawAccessor {
     @Accessor("pipeline")
 #if MC_VER >= MC_26_3
     com.mojang.renderpearl.api.pipeline.RenderPipeline getPipeline();
+
+    @Accessor("textureSetup")
+    net.minecraft.client.gui.render.TextureSetup getTextureSetup();
 #else
     com.mojang.blaze3d.pipeline.RenderPipeline getPipeline();
 #endif

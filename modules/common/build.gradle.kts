@@ -124,6 +124,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     compileOnly("org.anarres:jcpp:1.4.14")
     compileOnly("org.spongepowered:mixin:0.8.7")
+    if (MinecraftVersion.of(versionConfig.common.minecraftVersion) >= MinecraftVersion.of("26.3")) {
+        compileOnly("io.github.llamalad7:mixinextras-common:0.5.0")
+    }
     compileOnly("io.github.spair:imgui-java-app:$imguiVersion")
     compileOnly("io.github.spair:imgui-java-binding:$imguiVersion")
     compileOnly("io.github.spair:imgui-java-lwjgl3:$imguiVersion")
