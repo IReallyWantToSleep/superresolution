@@ -22,8 +22,6 @@ package io.homo.superresolution.common.debug;
  *     copy of it;</li>
  *     <li>{@code sr.vk.combinedCapture}: capture frame-generation depth and motion vectors in one
  *     pass instead of two;</li>
- *     <li>{@code sr.vk.markWrittenTargets}: tell Iris which targets SR wrote instead of
- *     invalidating all of its mipmaps;</li>
  *     <li>{@code sr.vk.gpuTimers}: GPU timestamps for the frame-rate log (detailed profiling
  *     still creates them).</li>
  * </ul>
@@ -33,7 +31,6 @@ public final class VulkanHangBisect {
     public static final boolean IN_PLACE_INPUTS = enabled("sr.vk.inPlaceInputs");
     public static final boolean PUBLISH_PROVIDER_OUTPUT = enabled("sr.vk.publishProviderOutput");
     public static final boolean COMBINED_CAPTURE = enabled("sr.vk.combinedCapture");
-    public static final boolean MARK_WRITTEN_TARGETS = enabled("sr.vk.markWrittenTargets");
     public static final boolean GPU_TIMERS = enabled("sr.vk.gpuTimers");
 
     private VulkanHangBisect() {

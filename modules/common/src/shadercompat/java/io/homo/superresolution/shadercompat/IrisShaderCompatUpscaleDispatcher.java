@@ -39,15 +39,9 @@ import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
 import io.homo.superresolution.core.graphics.vulkan.VulkanCommandBuffer;
 #endif
 #if MC_VER == MC_26_3 && IS_VULKAN == 1
-import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
-import io.homo.superresolution.common.debug.VulkanHangBisect;
-import io.homo.superresolution.common.mixin.core.accessor.VulkanCommandEncoderAccessor;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.backend.RenderBackend;
-import net.irisshaders.iris.mixinterface.VulkanWorldPassAccess;
 import net.irisshaders.iris.vulkan.VulkanRenderBackend;
-import net.irisshaders.iris.vulkan.VulkanSynchronization;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK13;
 #endif
 import io.homo.superresolution.common.minecraft.handler.RenderHandlerManager;
@@ -77,7 +71,6 @@ import org.lwjgl.opengl.GL41;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -384,52 +377,16 @@ public class IrisShaderCompatUpscaleDispatcher {
     }
 
     #if MC_VER == MC_26_3 && IS_VULKAN == 1
-    /**
-     * Hands Minecraft's command buffer from Iris to SR's raw Vulkan commands, the way Iris does
-     * for commands that go through {@code VulkanCommandEncoder.execute}. SR records straight into
-     * the current command buffer, which skips that hook, so prepare the handoff here:
-     * <ul>
-     *     <li>finish held render work and apply Iris's deferred clears, so they cannot leave stale
-     *     inputs or wipe SR's output when a later pass loads that target;</li>
-     *     <li>record SR's all-command memory reads and writes in Iris's access planner, so Iris
-     *     synchronizes its next access against them.</li>
-     * </ul>
-     * The targets SR writes are reported to Iris after the copy ({@link #markWrittenForIris}).
-     */
+    // 直接录制原生命令会绕过 Iris 的 execute 同步钩子。
     private static void syncIrisForExternalCommands() {
         RenderBackend backend = Iris.getRenderBackend();
         if (backend instanceof VulkanRenderBackend vulkanBackend) {
-            var encoder = (VulkanCommandEncoder) B3DVulkanBridge.createCommandEncoder();
-            ((VulkanWorldPassAccess) encoder).iris$flushRenderPass();
-            vulkanBackend.textures.flush(encoder);
-            if (!VulkanHangBisect.MARK_WRITTEN_TARGETS) {
-                // Behaviour before markWrittenForIris, kept for bisecting.
-                vulkanBackend.textures.invalidateMipmaps();
-            }
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                long stages = VK13.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-                long access = VK13.VK_ACCESS_2_MEMORY_READ_BIT | VK13.VK_ACCESS_2_MEMORY_WRITE_BIT;
-                // Handle zero is Iris's wildcard for every resource of the specified kind.
-                VulkanSynchronization.before(
-                        ((VulkanCommandEncoderAccessor) encoder).currentCommandBuffer(), stack,
-                        List.of(
-                                new VulkanSynchronization.Access(new VulkanSynchronization.Resource(true, 0L), stages, access, true),
-                                new VulkanSynchronization.Access(new VulkanSynchronization.Resource(false, 0L), stages, access, true)
-                        )
-                );
-            }
-        }
-    }
-
-    /**
-     * Tells Iris that SR wrote this target, so Iris regenerates its mipmaps before a later pass
-     * samples them. Only the targets SR writes are reported: clearing Iris's whole mipmap cache
-     * made it regenerate the mipmaps of every texture that a later pass asked for, written or not.
-     */
-    private static void markWrittenForIris(ITexture target) {
-        if (VulkanHangBisect.MARK_WRITTEN_TARGETS
-                && Iris.getRenderBackend() instanceof VulkanRenderBackend vulkanBackend) {
-            vulkanBackend.textures.written(target.handle());
+            vulkanBackend.textures.flush();
+            vulkanBackend.sync(
+                    VK13.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK13.VK_ACCESS_2_MEMORY_READ_BIT,
+                    VK13.VK_ACCESS_2_MEMORY_WRITE_BIT
+            );
         }
     }
     #endif
@@ -801,9 +758,6 @@ public class IrisShaderCompatUpscaleDispatcher {
                                     targetRegion[0] + targetRegion[2],
                                     targetRegion[1] + targetRegion[3], 0));
                         }
-                        #if MC_VER == MC_26_3
-                        markWrittenForIris(targetTexture);
-                        #endif
                     }
                 }
                 B3DVulkanBridge.checkpoint(false, "SR output copy");
