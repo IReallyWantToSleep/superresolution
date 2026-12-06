@@ -1,12 +1,13 @@
 {
-    "skip_build": true,
+    "skip_build": false,
     "unobfuscated": true,
     "common": {
         "java_version": 25,
         "minecraft_version": "26.3",
         "parchment_version": null,
         "platforms": [
-            "fabric"
+            "fabric",
+            "neoforge"
         ],
         "lwjgl_version": "3.4.3",
         "architectury_api_version": null,
