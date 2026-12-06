@@ -716,6 +716,10 @@ public final class SuperResolution implements Destroyable {
                     "SRAPI shutdown failed and retained provider owners for retry: " +
                             shutdownCode);
         }
+        #if (MC_VER > MC_1_20_1 && MC_VER < MC_26_2)
+        NanoVGBackend.destroy();
+        InteropResourcesPreprocessor.destroy();
+        #endif
         Streamline.shutdown();
         NgxInitializer.shutdown();
         // In Vulkan-presentation (interop) mode the hidden OpenGL context and the Vulkan
@@ -741,14 +745,16 @@ public final class SuperResolution implements Destroyable {
                             "Cannot destroy the graphics backend while an algorithm is active"));
         }
         throwAlgorithmFailure(algorithmFailure);
+        #if !(MC_VER > MC_1_20_1 && MC_VER < MC_26_2)
         NanoVGBackend.destroy();
         InteropResourcesPreprocessor.destroy();
+        #endif
         // GLFW must destroy the hidden OpenGL context before the Vulkan driver is torn down.
         PresentationWindowState.destroyRenderWindow();
         RenderSystems.destroy();
-#if MC_VER >= MC_26_3
+        #if MC_VER >= MC_26_3
         Streamline.releaseSDLVulkanLoader();
-#endif
+        #endif
         graphicsBackendDestroyed = true;
     }
 }

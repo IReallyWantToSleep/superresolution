@@ -97,9 +97,11 @@ public final class GpuHangWatchdog {
             if (timeline == null) {
                 return;
             }
+            #if MC_VER >= MC_26_2
             if (minecraftDevice == null) {
                 minecraftDevice = B3DVulkanBridge.vkDevice();
             }
+            #endif
         } catch (Throwable ignored) {
             return;
         }
