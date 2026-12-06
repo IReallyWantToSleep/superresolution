@@ -6,9 +6,7 @@
         "minecraft_version": "26.3",
         "parchment_version": null,
         "platforms": [
-            "fabric",
-            "neoforge"
-        ],
+            "fabric"        ],
         "lwjgl_version": "3.4.3",
         "architectury_api_version": null,
         "neoforge": {
