@@ -81,7 +81,7 @@ public abstract class MaterialWidgetOverlay<T extends AbstractWidget<?>> {
         if (shouldRenderHover()) {
             float currentAlpha = hoverAnimator.get();
             if (currentAlpha > 0.001f) {
-                Color overlayColor = hoverColor.copy().alpha((int) (255 * currentAlpha * hoverNormalAlpha));
+                Color overlayColor = hoverColor.copy().alpha(currentAlpha * hoverNormalAlpha);
                 drawShape(ctx, widget, overlayColor);
             }
         }

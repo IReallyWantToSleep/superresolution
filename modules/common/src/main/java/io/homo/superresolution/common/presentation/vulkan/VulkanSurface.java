@@ -48,7 +48,8 @@ import static org.lwjgl.vulkan.VK10.VK_SUCCESS;
 public final class VulkanSurface {
     private long handle = VK_NULL_HANDLE;
     private long surface = VK_NULL_HANDLE;
-    private boolean shown;
+    // Read by the present thread.
+    private volatile boolean shown;
     private boolean framebufferResized;
     private int framebufferWidth = 1;
     private int framebufferHeight = 1;
@@ -207,14 +208,25 @@ public final class VulkanSurface {
             #else
             GLFW.glfwGetFramebufferSize(handle, width, height);
             #endif
-            int newWidth = width.get(0);
-            int newHeight = height.get(0);
-            if (newWidth != framebufferWidth || newHeight != framebufferHeight) {
-                framebufferWidth = newWidth;
-                framebufferHeight = newHeight;
-                framebufferResized = true;
-            }
+            configureFramebufferSize(width.get(0), height.get(0));
         }
+    }
+
+    public void configureFramebufferSize(int width, int height) {
+        if (width != framebufferWidth || height != framebufferHeight) {
+            framebufferWidth = width;
+            framebufferHeight = height;
+            framebufferResized = true;
+        }
+    }
+
+    public void detach() {
+        if (surface != VK_NULL_HANDLE) {
+            throw new IllegalStateException("Cannot detach a presentation window while its Vulkan surface is alive");
+        }
+        handle = VK_NULL_HANDLE;
+        shown = false;
+        framebufferResized = false;
     }
 
     public boolean consumeFramebufferResized() {

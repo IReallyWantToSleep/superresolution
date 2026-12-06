@@ -22,8 +22,10 @@ import io.homo.superresolution.api.registry.lowlatency.LowLatencyMarker;
 import io.homo.superresolution.api.registry.lowlatency.LowLatencyProvider;
 import io.homo.superresolution.common.config.SuperResolutionConfig;
 import io.homo.superresolution.common.framegeneration.FrameGeneration;
+import io.homo.superresolution.common.lowlatency.FrameStartScheduler;
 import io.homo.superresolution.common.minecraft.MinecraftUtils;
 import io.homo.superresolution.common.perf.FramePacingTrace;
+import io.homo.superresolution.common.perf.FrameRateLog;
 import io.homo.superresolution.core.graphics.vulkan.VulkanLowLatency;
 import net.minecraft.client.Minecraft;
 
@@ -103,13 +105,20 @@ public final class NVIDIAReflexVulkanProvider implements LowLatencyProvider {
             pacingWarmupRemaining--;
             return;
         }
+        long sleepStart = System.nanoTime();
+        // Called every frame even when the frame start scheduler timed the frame: without it the
+        // driver's low-latency mode held every present for 25.7 ms (19 fps, 100 ms latency).
         VulkanLowLatency.sleep();
+        long frameStart = System.nanoTime();
         if (stabilizesFrameRate()) {
-            frameCap.onFrameStart(System.nanoTime(), userRealFrameIntervalUs() * 1000L);
+            // The frame start scheduler's hold keeps frames from queuing just as the sleep does.
+            frameCap.onFrameStart(frameStart, userRealFrameIntervalUs() * 1000L,
+                    frameStart - sleepStart + FrameStartScheduler.lastHoldNanos());
         } else {
             frameCap.reset();
         }
-        traceLatencyReports();
+        FrameRateLog.onFrameLimit(lastAppliedOptions != null ? lastAppliedOptions.frameIntervalUs() : 0);
+        collectLatencyReports();
     }
 
     private static boolean stabilizesFrameRate() {
@@ -120,12 +129,18 @@ public final class NVIDIAReflexVulkanProvider implements LowLatencyProvider {
     }
 
     // Copies the driver's own per-frame view (vkGetLatencyTimingsNV) into a running
-    // frame-pacing trace. Timestamps stay in the driver's microseconds in the details.
-    private static void traceLatencyReports() {
-        if (!FramePacingTrace.INSTANCE.isRecording()) {
+    // frame-pacing trace and the frame rate log. Timestamps stay in the driver's microseconds
+    // in the trace details.
+    private static void collectLatencyReports() {
+        boolean tracing = FramePacingTrace.INSTANCE.isRecording();
+        if (!tracing && !FrameRateLog.isEnabled()) {
             return;
         }
         for (VulkanLowLatency.LatencyFrameReport report : VulkanLowLatency.takeLatencyReports()) {
+            FrameRateLog.onLatencyReport(report.simStartUs(), report.renderSubmitStartUs(), report.gpuRenderEndUs());
+            if (!tracing) {
+                continue;
+            }
             FramePacingTrace.INSTANCE.instant(
                     "reflex_latency_report",
                     new FramePacingTrace.Context(-1, -1L, -1L, -1L, report.presentId(), "REAL", ""),

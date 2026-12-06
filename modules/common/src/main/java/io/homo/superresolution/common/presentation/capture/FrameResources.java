@@ -18,6 +18,8 @@
 
 package io.homo.superresolution.common.presentation.capture;
 
+import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
+import io.homo.superresolution.common.perf.FramePacingTrace;
 import io.homo.superresolution.common.presentation.vulkan.FramePacingTiming;
 import io.homo.superresolution.core.graphics.impl.texture.ITexture;
 import io.homo.superresolution.core.graphics.opengl.texture.GlImportableTexture2D;
@@ -28,6 +30,7 @@ import io.homo.superresolution.core.graphics.vulkan.VulkanTexture;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkSemaphoreWaitInfo;
 
+import java.util.Arrays;
 
 import static org.lwjgl.vulkan.VK10.VK_SUCCESS;
 import static org.lwjgl.vulkan.VK12.VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
@@ -55,6 +58,7 @@ public final class FrameResources {
     private boolean borrowedInputReleaseRequired;
     private boolean borrowedInputReleaseSubmitted;
     private boolean borrowedInputReleaseFailed;
+    private volatile B3DVulkanBridge.CommandCompletion captureCompletion;
 
     FrameResources(
             int index,
@@ -94,27 +98,69 @@ public final class FrameResources {
         fence = 0L;
         clearDlssGInputCompletion();
         resetBorrowedInputReleaseSubmission();
+        captureCompletion = null;
         lifecycle.beginRecording();
     }
 
     void copyFinalColor(ITexture source) {
         requireWritable();
+        trackCaptureSubmission();
+        finalColor.copyFrom(source, false);
+    }
+
+    /**
+     * The final color for SR's Vulkan surface backend: the image handed to its blit, already in
+     * the window's encoding. It is kept apart from {@link #copyFinalColor} because hooks on that
+     * method's OpenGL capture convert the main target into the window encoding. The HDR mod's
+     * PQ conversion is one such hook, and it must not run on an image that is converted already.
+     */
+    void copyPresentedColor(ITexture source) {
+        requireWritable();
+        trackCaptureSubmission();
         finalColor.copyFrom(source, false);
     }
 
     void copyHudlessColor(ITexture source) {
         requireWritable();
+        trackCaptureSubmission();
+        hudlessColor.copyFrom(source, false);
+    }
+
+    /**
+     * The HUD-less color on Minecraft's Vulkan backend. It is kept apart from
+     * {@link #copyHudlessColor} because hooks on that method convert an OpenGL capture: the HDR
+     * mod's PQ conversion is one. On Vulkan that hook throws on every frame, logs the stack
+     * trace and leaves the image as it was.
+     */
+    void copyNativeHudlessColor(ITexture source) {
+        requireWritable();
+        trackCaptureSubmission();
         hudlessColor.copyFrom(source, false);
     }
 
     void copyDepth(ITexture source) {
         requireWritable();
+        trackCaptureSubmission();
         depth.copyFrom(source, false);
     }
 
     void copyMotionVector(ITexture source) {
         requireWritable();
+        trackCaptureSubmission();
         motionVector.copyFrom(source, true);
+    }
+
+    /** Same result as {@link #copyDepth} and {@link #copyMotionVector}, in one pass on Vulkan. */
+    void copyDepthAndMotionVector(ITexture depthSource, ITexture motionVectorSource) {
+        requireWritable();
+        trackCaptureSubmission();
+        if (B3DVulkanBridge.isB3DVulkanBackend()) {
+            FrameTextureResource.copyNativeVulkanDepthAndMotionVector(
+                    depth, depthSource, motionVector, motionVectorSource);
+        } else {
+            depth.copyFrom(depthSource, false);
+            motionVector.copyFrom(motionVectorSource, true);
+        }
     }
 
     void borrowDepth(
@@ -144,13 +190,77 @@ public final class FrameResources {
     }
 
     void seal() {
+        // Submit the capture if Minecraft's recording still holds it, but leave the wait for the
+        // GPU to the threads that read it (awaitCaptureReady). Waiting here held the render thread
+        // until the GPU had finished each frame, so the CPU never prepared the next frame while the
+        // GPU was busy, and frame time became CPU time plus GPU time.
+        B3DVulkanBridge.CommandCompletion completion = captureCompletion;
+        if (completion != null) {
+            completion.ensureSubmitted();
+        }
         lifecycle.seal();
+    }
+
+    /**
+     * The timeline semaphore that the submission holding this frame's captures signals, for a GPU
+     * wait in place of {@link #awaitCaptureReady()}; {@code VK_NULL_HANDLE} when there is none.
+     */
+    public long captureTimelineSemaphore() {
+        B3DVulkanBridge.CommandCompletion completion = captureCompletion;
+        return completion == null ? 0L : completion.semaphore();
+    }
+
+    /** The value {@link #captureTimelineSemaphore()} reaches once the captures are written. */
+    public long captureTimelineValue() {
+        B3DVulkanBridge.CommandCompletion completion = captureCompletion;
+        return completion == null ? 0L : completion.value();
+    }
+
+    /**
+     * Waits until the GPU has finished Minecraft's work that wrote this frame's captures. Call it
+     * on the thread that is about to submit work reading them, after the frame is sealed. OpenGL
+     * captures have no such wait: their readiness travels in {@link #readySemaphores()}.
+     */
+    public void awaitCaptureReady() {
+        B3DVulkanBridge.CommandCompletion completion = captureCompletion;
+        if (completion == null) {
+            return;
+        }
+        try (FramePacingTrace.Span ignored = FramePacingTrace.INSTANCE.begin("capture_ready_wait",
+                logicalFrameIndex, -1L, -1L, -1L, -1L, "REAL", "")) {
+            completion.awaitCompletion();
+        }
+    }
+
+    void minecraftCommandsSubmitted() {
+        if (captureCompletion != null) {
+            captureCompletion.markSubmitted();
+        }
+    }
+
+    private void trackCaptureSubmission() {
+        if (B3DVulkanBridge.isB3DVulkanBackend()) {
+            // Refresh after any intervening provider submit; the last copy may be
+            // recorded in a newer Minecraft encoder submission than the first.
+            captureCompletion = B3DVulkanBridge.captureCompletion();
+        }
+    }
+
+    // Render thread only, because it may have to submit Minecraft's recording first.
+    private void awaitCaptureCompletion() {
+        B3DVulkanBridge.CommandCompletion completion = captureCompletion;
+        if (completion != null) {
+            completion.ensureSubmitted();
+            completion.awaitCompletion();
+            captureCompletion = null;
+        }
     }
 
     void discardEmptyRecording() {
         if (hasAnyResource()) {
             throw new IllegalStateException("Cannot discard a capture slot that owns resources");
         }
+        awaitCaptureCompletion();
         lifecycle.discardEmptyRecording();
     }
 
@@ -230,6 +340,7 @@ public final class FrameResources {
     }
 
     void destroy() {
+        awaitCaptureCompletion();
         awaitReusable();
         finalColor.destroy();
         hudlessColor.destroy();
@@ -324,8 +435,8 @@ public final class FrameResources {
         count = addReadySemaphore(semaphores, count, finalColor);
         count = addReadySemaphore(semaphores, count, hudlessColor);
         count = addReadySemaphore(semaphores, count, depth);
-        addReadySemaphore(semaphores, count, motionVector);
-        return semaphores;
+        count = addReadySemaphore(semaphores, count, motionVector);
+        return count == semaphores.length ? semaphores : Arrays.copyOf(semaphores, count);
     }
 
     public long[] releaseSemaphores() {
@@ -334,8 +445,8 @@ public final class FrameResources {
         count = addReleaseSemaphore(semaphores, count, finalColor);
         count = addReleaseSemaphore(semaphores, count, hudlessColor);
         count = addReleaseSemaphore(semaphores, count, depth);
-        addReleaseSemaphore(semaphores, count, motionVector);
-        return semaphores;
+        count = addReleaseSemaphore(semaphores, count, motionVector);
+        return count == semaphores.length ? semaphores : Arrays.copyOf(semaphores, count);
     }
 
     private int validResourceCount() {
@@ -369,6 +480,11 @@ public final class FrameResources {
         long commandBufferGeneration = submittedCommandBufferGeneration;
         if (commandBuffer != null && commandBufferGeneration > 0L) {
             commandBuffer.waitForSubmission(commandBufferGeneration);
+        }
+        // Paths that release a frame without reading it never wait for its capture.
+        B3DVulkanBridge.CommandCompletion completion = captureCompletion;
+        if (completion != null) {
+            completion.awaitCompletion();
         }
         awaitDlssGInputs();
         finalColor.awaitOwnedRelease();
@@ -455,7 +571,11 @@ public final class FrameResources {
         if (!resource.isValid()) {
             return count;
         }
-        semaphores[count] = resource.readySemaphore();
+        long semaphore = resource.readySemaphore();
+        if (semaphore == 0L) {
+            return count;
+        }
+        semaphores[count] = semaphore;
         return count + 1;
     }
 
@@ -463,7 +583,11 @@ public final class FrameResources {
         if (!resource.isValid()) {
             return count;
         }
-        semaphores[count] = resource.releaseSemaphore();
+        long semaphore = resource.releaseSemaphore();
+        if (semaphore == 0L) {
+            return count;
+        }
+        semaphores[count] = semaphore;
         return count + 1;
     }
 }

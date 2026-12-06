@@ -691,7 +691,7 @@ public class MaterialTextField extends MaterialWidget<MaterialTextField> {
         if (style().variant() == MaterialTextFieldVariant.Outlined
                 && floatingY <= bounds.y && labelProgress > 0f) {
             float labelWidth = ctx.measureTextWidth(label, labelFontSize, labelFontSize + 2f);
-            float backgroundAlpha = 255f * Math.min(1f, labelProgress);
+            float backgroundAlpha = Math.min(1f, labelProgress);
             Color labelBg = style().labelBackground() != null
                     ? style().labelBackground().apply(scheme())
                     : scheme().surface();
@@ -700,7 +700,7 @@ public class MaterialTextField extends MaterialWidget<MaterialTextField> {
                     labelY - labelFontSize / 2f,
                     labelWidth + 8f,
                     labelFontSize,
-                    labelBg.copy().alpha((int) backgroundAlpha),
+                    labelBg.copy().alpha(backgroundAlpha),
                     true
             );
         }
@@ -881,34 +881,34 @@ public class MaterialTextField extends MaterialWidget<MaterialTextField> {
         Color inactiveOutlineColor = activeError ? scheme().error() : scheme().outline();
 
         colors.containerColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.04f))
+                ? scheme().onSurface().copy().alpha(0.04f)
                 : style().variant() == MaterialTextFieldVariant.Filled
                 ? scheme().surfaceContainerHighest()
                 : scheme().surface();
         colors.outlineColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.12f))
+                ? scheme().onSurface().copy().alpha(0.12f)
                 : isFocused() ? activeColor : inactiveOutlineColor;
         colors.indicatorColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.12f))
+                ? scheme().onSurface().copy().alpha(0.12f)
                 : isFocused() ? activeColor : inactiveIndicatorColor;
         colors.inputTextColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                ? scheme().onSurface().copy().alpha(0.38f)
                 : scheme().onSurface();
         colors.placeholderColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                ? scheme().onSurface().copy().alpha(0.38f)
                 : scheme().onSurfaceVariant();
         colors.labelColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                ? scheme().onSurface().copy().alpha(0.38f)
                 : isFocused() || activeError ? activeColor : scheme().onSurfaceVariant();
         colors.iconColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                ? scheme().onSurface().copy().alpha(0.38f)
                 : activeError ? scheme().error() : scheme().onSurfaceVariant();
         colors.trailingIconColor = colors.iconColor;
         colors.supportingTextColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                ? scheme().onSurface().copy().alpha(0.38f)
                 : activeError ? scheme().error() : scheme().onSurfaceVariant();
         colors.caretColor = activeColor;
-        colors.selectionColor = scheme().primary().copy().alpha((int) (255 * 0.24f));
+        colors.selectionColor = scheme().primary().copy().alpha(0.24f);
         return colors;
     }
 

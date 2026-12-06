@@ -28,14 +28,15 @@ import io.homo.superresolution.common.presentation.capture.FrameResources;
 import io.homo.superresolution.core.graphics.vulkan.VulkanDevice;
 import io.homo.superresolution.core.graphics.vulkan.VulkanLowLatency;
 
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
-final class AsyncFramePresenter implements AutoCloseable {
-    static final int GENERATION_QUEUE_CAPACITY = CaptureFrameRing.MAX_IN_FLIGHT_FRAMES - 1;
-    static final int MAX_GENERATED_FRAMES = 5;
-    static final int MAX_PRESENTS_PER_BATCH = MAX_GENERATED_FRAMES + 1;
-    static final int PRESENTATION_QUEUE_CAPACITY = MAX_PRESENTS_PER_BATCH;
+public final class AsyncFramePresenter implements AutoCloseable {
+    public static final int GENERATION_QUEUE_CAPACITY = CaptureFrameRing.MAX_IN_FLIGHT_FRAMES - 1;
+    public static final int MAX_GENERATED_FRAMES = 5;
+    public static final int MAX_PRESENTS_PER_BATCH = MAX_GENERATED_FRAMES + 1;
+    public static final int PRESENTATION_QUEUE_CAPACITY = MAX_PRESENTS_PER_BATCH;
     private static final long THREAD_JOIN_TIMEOUT_NANOS = 2_000_000_000L;
 
     final Object stateLock = new Object();
@@ -143,9 +144,6 @@ final class AsyncFramePresenter implements AutoCloseable {
                 "REAL",
                 providerId
         );
-        // The handoff is this frame's in-band Reflex present, as an application's Present call
-        // is under Streamline's pacer. The paced vkQueuePresentKHR happens up to a frame later
-        // and only carries the present id.
         VulkanLowLatency.presentMarker(work.realPresentId(), false, true);
         try {
             framePacingTiming.recordExcludedWait(generationQueue.put(work));
@@ -172,10 +170,26 @@ final class AsyncFramePresenter implements AutoCloseable {
         synchronized (stateLock) {
             generationWorker.pause();
             presentWorker.pause();
-            awaitState(() -> !generationWorker.isInFlight()
-                    && presentationQueue.isEmpty() && !presentWorker.isInFlight());
+            awaitState(this::isPresentationIdle);
         }
         throwIfFailed();
+    }
+
+    /**
+     * Pauses both workers and waits up to {@code timeoutNanos} until no batch is being
+     * generated, queued or presented. Unlike {@link #awaitPresentationDrain} it does not
+     * rethrow a worker failure: the presenter's shutdown reports that. Returns false on timeout.
+     */
+    boolean awaitPresentationIdle(long timeoutNanos) {
+        synchronized (stateLock) {
+            generationWorker.pause();
+            presentWorker.pause();
+            return awaitState(this::isPresentationIdle, System.nanoTime() + timeoutNanos);
+        }
+    }
+
+    private boolean isPresentationIdle() {
+        return !generationWorker.isInFlight() && presentationQueue.isEmpty() && !presentWorker.isInFlight();
     }
 
     void awaitPresentIdle() {
@@ -271,6 +285,28 @@ final class AsyncFramePresenter implements AutoCloseable {
         }
         if (interrupted) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private boolean awaitState(BooleanSupplier complete, long deadlineNanos) {
+        boolean interrupted = false;
+        try {
+            while (!complete.getAsBoolean()) {
+                long remaining = deadlineNanos - System.nanoTime();
+                if (remaining <= 0L) {
+                    return false;
+                }
+                try {
+                    TimeUnit.NANOSECONDS.timedWait(stateLock, remaining);
+                } catch (InterruptedException exception) {
+                    interrupted = true;
+                }
+            }
+            return true;
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

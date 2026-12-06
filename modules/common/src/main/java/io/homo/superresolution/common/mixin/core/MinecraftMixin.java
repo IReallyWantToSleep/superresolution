@@ -21,6 +21,8 @@ package io.homo.superresolution.common.mixin.core;
 import com.mojang.blaze3d.platform.Window;
 import io.homo.superresolution.common.SuperResolution;
 import io.homo.superresolution.common.lowlatency.LowLatency;
+import io.homo.superresolution.common.debug.GpuHangWatchdog;
+import io.homo.superresolution.common.lowlatency.FrameStartScheduler;
 import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
 import io.homo.superresolution.common.minecraft.GameFrameIndex;
 import io.homo.superresolution.common.minecraft.MinecraftUtils;
@@ -58,6 +60,10 @@ public abstract class MinecraftMixin {
     private int super_resolution$cacheHeight = 0;
     @Unique
     private boolean super_resolution$b3dVulkanFrame = false;
+    #if MC_VER >= MC_26_3
+    @Unique
+    private boolean super_resolution$stoppedBorrowedVulkan = false;
+    #endif
 
     #if !(MC_VER <= MC_1_20_1)
     #if MC_VER <= MC_1_20_1
@@ -88,6 +94,9 @@ public abstract class MinecraftMixin {
         if (SuperResolution.gameIsLoaded) {
             int frameIndex = GameFrameIndex.beginFrame();
             LowLatency.beginFrame(frameIndex);
+            // With frame generation on Minecraft's Vulkan backend, each frame starts so that its
+            // submission reaches the GPU as frame generation finishes the previous frame.
+            FrameStartScheduler.awaitFrameStart();
             // Tracked on its own so the Frame chart's variance can be attributed. The
             // sleep stays inside the Frame sample by design (see above), but it is a
             // latency control loop rather than render cost, and when the GPU is
@@ -95,6 +104,7 @@ public abstract class MinecraftMixin {
             PerformanceTracker.push("Reflex Sleep");
             LowLatency.sleep();
             PerformanceTracker.pop("Reflex Sleep");
+            FrameStartScheduler.onSimulationStart();
             LowLatency.beginSimulation();
         }
         if (B3DVulkanBridge.isB3DVulkanBackend()) {
@@ -157,7 +167,27 @@ public abstract class MinecraftMixin {
         }
     }
     #endif
+    #if MC_VER >= MC_26_3
+    @Inject(method = "close", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuSurface;close()V"))
+    private void super_resolution$stopBorrowedVulkan(CallbackInfo ci) {
+        if (B3DVulkanBridge.isB3DVulkanBackend()) {
+            super_resolution$stoppedBorrowedVulkan = true;
+            SuperResolution.onClientStopping();
+            SuperResolution.onClientStopped();
+        }
+    }
+    #endif
     #if MC_VER > MC_26_1_2
+    // close() destroys the GL context (RenderSystem.shutdownRenderer) and then the window
+    // (Window.close) before onDestroy below runs Super Resolution's teardown. Stop presenting
+    // first, while both still exist, so the frame-generation workers do not present queued
+    // frames into the surface of a destroyed window (VK_ERROR_SURFACE_LOST_KHR).
+    @Inject(method = "close", at = @At("HEAD"))
+    private void super_resolution$retirePresentation(CallbackInfo ci) {
+        GpuHangWatchdog.shutdown();
+        PresentationBackendManager.retirePresentation();
+    }
+
     @Inject(method = "close", at = @At("HEAD"))
     private void super_resolution$closeNanoVG(CallbackInfo ci) {
         NanoVGBackend.destroy();
@@ -166,6 +196,11 @@ public abstract class MinecraftMixin {
     //just like fabric's invoke point
     @Inject(method = "close",at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/Window;close()V",shift = At.Shift.AFTER))
     public void onDestroy(CallbackInfo ci) {
+        #if MC_VER >= MC_26_3
+        if (super_resolution$stoppedBorrowedVulkan) {
+            return;
+        }
+        #endif
         SuperResolution.onClientStopping();
         SuperResolution.onClientStopped();
     }

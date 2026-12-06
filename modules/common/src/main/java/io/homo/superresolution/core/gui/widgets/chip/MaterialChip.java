@@ -185,7 +185,7 @@ public class MaterialChip extends MaterialWidget<MaterialChip> {
         if (!isDisabled() && shouldRenderMaterialOverlay()) {
             if (!isDisabled() && dragged) {
                 ctx.roundedRect(bounds.x, bounds.y, bounds.width, bounds.height, CONTAINER_RADIUS,
-                        colors.stateLayer.copy().alpha((int) (255f * 0.16f)), true);
+                        colors.stateLayer.copy().alpha(0.16f), true);
             }
             overlay.renderRippleOverlay(ctx, colors.stateLayer);
         }
@@ -488,11 +488,11 @@ public class MaterialChip extends MaterialWidget<MaterialChip> {
 
         if (isDisabled()) {
             colors.background = (selectionProgress > 0f || style().elevated())
-                    ? scheme().onSurface().copy().alpha((int) (255f * 0.12f))
+                    ? scheme().onSurface().copy().alpha(0.12f)
                     : null;
             colors.outline = selectionProgress > 0f
                     ? null
-                    : scheme().onSurface().copy().alpha((int) (255f * 0.12f));
+                    : scheme().onSurface().copy().alpha(0.12f);
             colors.label = scheme().onSurface();
             colors.leadingIcon = scheme().onSurface();
             colors.trailingIcon = scheme().onSurface();
@@ -515,10 +515,10 @@ public class MaterialChip extends MaterialWidget<MaterialChip> {
         colors.background = style().elevated() ? scheme().surfaceContainerLow() : null;
         colors.selectedBackground = selectionProgress <= 0f
                 ? null
-                : scheme().secondaryContainer().copy().alpha((int) (255f * selectionProgress));
+                : scheme().secondaryContainer().copy().alpha(selectionProgress);
         colors.outline = style().elevated()
                 ? null
-                : scheme().outline().copy().alpha((int) (255f * (1f - selectionProgress)));
+                : scheme().outline().copy().alpha(1f - selectionProgress);
         return colors;
     }
 

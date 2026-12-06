@@ -40,6 +40,7 @@ import io.homo.superresolution.common.minecraft.handler.shadercompat.UniformRegi
 import io.homo.superresolution.common.upscale.AlgorithmDescriptions;
 import io.homo.superresolution.common.upscale.AlgorithmManager;
 import io.homo.superresolution.core.graphics.impl.command.ICommandBuffer;
+import io.homo.superresolution.core.graphics.impl.device.IDevice;
 import io.homo.superresolution.core.graphics.impl.texture.ITexture;
 import io.homo.superresolution.shadercompat.IrisShaderCompatUpscaleDispatcher;
 import io.homo.superresolution.shadercompat.IrisShaderCompatUtils;
@@ -149,7 +150,7 @@ public class SRCompatV3Processor implements SRCompatProcessor {
                 .orElse(null);
         if (function == null) return;
 
-        ComputePipeline pipeline = getOrCreateMVPreprocessPipeline(function);
+        ComputePipeline pipeline = getOrCreateMVPreprocessPipeline(function, commandBuffer.getDevice());
         pipeline.descriptorSet().samplerTexture("inputMotionVectors", input);
         pipeline.descriptorSet().storageImage("outputMotionVectors", output);
         pipeline.descriptorSet().update();
@@ -161,7 +162,7 @@ public class SRCompatV3Processor implements SRCompatProcessor {
         );
     }
 
-    private static ComputePipeline getOrCreateMVPreprocessPipeline(String function) {
+    private static ComputePipeline getOrCreateMVPreprocessPipeline(String function, IDevice device) {
         ComputePipeline cached = mvPreprocessPipelineCache.get(function);
         if (cached != null) return cached;
 
@@ -180,11 +181,11 @@ public class SRCompatV3Processor implements SRCompatProcessor {
                 .uniformStorageTexture("outputMotionVectors", 1)
                 .build();
 
-        IShaderProgram shader = RenderSystems.current().device().createShaderProgram(shaderDesc);
+          IShaderProgram shader = device.createShaderProgram(shaderDesc);
         shader.compile();
         ComputePipeline pipeline = ComputePipeline.builder()
                 .shader(shader)
-                .build(RenderSystems.current().device());
+                  .build(device);
         mvPreprocessPipelineCache.put(function, pipeline);
         return pipeline;
     }
@@ -221,11 +222,11 @@ public class SRCompatV3Processor implements SRCompatProcessor {
         AlgorithmDescription<?> selectedAlgorithm = description != null
                 ? description
                 : SuperResolutionConfig.getUpscaleAlgorithm();
-        boolean frameGenOnly = SuperResolutionConfig.isEnableUpscaleOriginal()
+        boolean frameGenOnly = IrisShaderCompatUtils.isUpscaleEnabledForPack()
                 && IrisShaderCompatUtils.isFrameGenerationOnlySupported()
                 && AlgorithmDescriptions.NONE.equals(selectedAlgorithm);
 
-        if (SuperResolutionConfig.isEnableUpscaleOriginal()) {
+        if (IrisShaderCompatUtils.isUpscaleEnabledForPack()) {
             r.registerMacro("SR_ENABLE", "1");
             r.registerMacro("SR_DISABLE", "0");
             r.registerMacro("SR_ALGO_SUPPORTS_JITTER",
@@ -233,7 +234,7 @@ public class SRCompatV3Processor implements SRCompatProcessor {
             r.registerMacro("SR_USING_ALGO", Integer.toString(
                     idMap.get(selectedAlgorithm)));
             r.registerMacro("SR_SHOULD_APPLY_SCALE", frameGenOnly ? "0" : "1");
-            r.registerMacro("SR_SHOULD_APPLY_JITTER", frameGenOnly ? "0" : "1");
+            r.registerMacro("SR_SHOULD_APPLY_JITTER", IrisShaderCompatUtils.shouldApplyJitter(selectedAlgorithm, frameGenOnly) ? "1" : "0");
             r.registerMacro("SR_SCALED_WIDTH",
                     Integer.toString(frameGenOnly ? SuperResolutionAPI.getScreenWidth() : SuperResolutionAPI.getRenderWidth()));
             r.registerMacro("SR_SCALED_HEIGHT",
@@ -278,7 +279,7 @@ public class SRCompatV3Processor implements SRCompatProcessor {
         // endregion
 
         // region V2
-        if (SuperResolutionConfig.isEnableUpscaleOriginal()) {
+        if (IrisShaderCompatUtils.isUpscaleEnabledForPack()) {
             float rsf = frameGenOnly ? 1.0f : SuperResolutionConfig.getRenderScaleFactor();
             float ratio = frameGenOnly ? 1.0f : SuperResolutionConfig.getUpscaleRatio();
             r.registerMacro("SR_UPSCALE_RATIO_HALF",
@@ -302,11 +303,11 @@ public class SRCompatV3Processor implements SRCompatProcessor {
     public void registerUniforms(UniformRegistrar r, SRShaderCompatData config, AbstractAlgorithm algorithm, AlgorithmDescription<?> description) {
         // region V1
         r.uniform1f("SRRenderScale",
-                () -> SuperResolutionConfig.isEnableUpscaleOriginal() ? SuperResolutionConfig.getRenderScaleFactor() : 1);
+                () -> IrisShaderCompatUtils.isUpscaleEnabledForPack() ? SuperResolutionConfig.getRenderScaleFactor() : 1);
         r.uniform1f("SRRatio",
-                () -> SuperResolutionConfig.isEnableUpscaleOriginal() ? SuperResolutionConfig.getUpscaleRatio() : 1);
+                () -> IrisShaderCompatUtils.isUpscaleEnabledForPack() ? SuperResolutionConfig.getUpscaleRatio() : 1);
         r.uniform1f("SRRenderScaleLog2",
-                () -> SuperResolutionConfig.isEnableUpscaleOriginal()
+                () -> IrisShaderCompatUtils.isUpscaleEnabledForPack()
                         ? (float) (Math.log((double) SuperResolutionAPI.getRenderWidth() /
                         SuperResolutionAPI.getScreenWidth()) / Math.log(2))
                         : 0);

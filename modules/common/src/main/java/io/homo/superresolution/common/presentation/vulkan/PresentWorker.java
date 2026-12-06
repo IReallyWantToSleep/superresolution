@@ -18,15 +18,17 @@
 
 package io.homo.superresolution.common.presentation.vulkan;
 
+import io.homo.superresolution.common.debug.GpuHangWatchdog;
 import io.homo.superresolution.api.registry.framegeneration.FrameGenerationDispatchCompletion;
+import io.homo.superresolution.common.lowlatency.FrameStartScheduler;
 import io.homo.superresolution.common.perf.FramePacingTrace;
+import io.homo.superresolution.common.perf.FrameRateLog;
 import io.homo.superresolution.core.graphics.vulkan.VulkanDevice;
 
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-import static org.lwjgl.vulkan.KHRSwapchain.VK_ERROR_OUT_OF_DATE_KHR;
 import static org.lwjgl.vulkan.KHRSwapchain.VK_SUBOPTIMAL_KHR;
 import static org.lwjgl.vulkan.VK10.VK_SUCCESS;
 
@@ -97,7 +99,7 @@ final class PresentWorker {
                 boolean discard;
                 synchronized (presenter.stateLock) {
                     inFlight = true;
-                    discard = paused || presenter.hasFailed();
+                    discard = paused || presenter.hasFailed() || swapchain.isPresentationRetired();
                 }
                 try {
                     releaseCompletedAcquires(false);
@@ -162,6 +164,10 @@ final class PresentWorker {
                 boolean real = index == batch.generatedCount();
                 long[] waits;
                 if (batch.gpuReadyFences().size() == 0) {
+                    if (index == 0) {
+                        // Off the render thread: the blit reads the captured final color.
+                        batch.frameResources().awaitCaptureReady();
+                    }
                     waits = index == 0 ? batch.frameResources().readySemaphores() : new long[0];
                 } else {
                     waits = new long[]{batch.gpuReadyFences().handoffSemaphoreFor(index)};
@@ -172,6 +178,8 @@ final class PresentWorker {
                 try {
                     image.submission = swapchain.submitPresentBlit(image.target, image.image, waits, signals);
                     image.rendered = true;
+                    GpuHangWatchdog.record(GpuHangWatchdog.Queue.PRESENT,
+                            real ? "blit real" : "blit generated", batch.frameResources().logicalFrameIndex(), 0L);
                 } catch (VulkanDevice.SubmissionTicketPublicationException exception) {
                     image.rendered = true;
                     if (batch.gpuReadyFences().size() != 0) {
@@ -208,10 +216,15 @@ final class PresentWorker {
                 }
             }
             PresentPacer pacer = presenter.pacer;
+            // Real frames behind this batch: batches queued after it, and frames handed off but
+            // not yet through frame generation (the worker keeps the one it dispatches queued).
+            int backlogFrames = Math.max(0, presenter.presentationQueue.size() - 1)
+                    + presenter.generationQueue.size();
             try {
-                pacer.beginPresentFrameBatch(
-                        waited, batch.pacingEnabled(), batch.generatedCount(), batch.intervalNanos());
-                for (PreparedImage image : prepared) {
+                pacer.beginPresentFrameBatch(waited, batch.pacingEnabled(), batch.generatedCount(),
+                        batch.intervalNanos(), backlogFrames);
+                for (int position = 0; position < prepared.size(); position++) {
+                    PreparedImage image = prepared.get(position);
                     if (isPaused()) {
                         pacer.reset();
                         break;
@@ -220,10 +233,11 @@ final class PresentWorker {
                     FramePacingTrace.Span waitTrace =
                             beginTrace("present_pacing_wait", batch, image.image);
                     try {
-                        if (image.image.kind() == PresentImage.Kind.GENERATED) {
-                            pacer.sleepAtPresentGeneratedFrame();
-                        } else {
-                            pacer.sleepAtPresentRealFrame();
+                        pacer.sleepAtPresentImage(prepared.size(), position);
+                        if (FramePacingTrace.INSTANCE.isRecording()) {
+                            waitTrace.complete("complete",
+                                    "lead_us=" + pacer.presentLeadNanos(prepared.size(), position) / 1000L
+                                            + " backlog=" + backlogFrames);
                         }
                     } finally {
                         waitTrace.close();
@@ -233,8 +247,11 @@ final class PresentWorker {
                     FramePacingTrace.Span presentTrace =
                             beginTrace("present_call", batch, image.image);
                     try {
-                        presentImage(batch, image);
+                        long blockedNanos = presentImage(batch, image);
                         presented = true;
+                        if (batch.pacingEnabled()) {
+                            pacer.recordPresentBlock(prepared.size(), position, blockedNanos);
+                        }
                         presentTrace.complete("complete", "presented=true");
                     } catch (Throwable throwable) {
                         presentTrace.complete(
@@ -320,7 +337,20 @@ final class PresentWorker {
     private void awaitPresentable(PresentImageBatch batch, PreparedImage image) {
         FramePacingTrace.Span readyTrace = beginTrace("present_gpu_ready_wait", batch, image.image);
         try {
+            long waitStart = System.nanoTime();
             if (image.submission.awaitCompletion(GPU_READY_TIMEOUT_NANOS)) {
+                long readyNanos = System.nanoTime();
+                GpuHangWatchdog.record(GpuHangWatchdog.Queue.PRESENT,
+                        image.image.kind() == PresentImage.Kind.GENERATED ? "blit done generated" : "blit done real",
+                        batch.frameResources().logicalFrameIndex(), 0L);
+                // The last generated image's blit waits for frame generation, so when the wait
+                // actually blocked, its end is when frame generation finished this frame.
+                if (image.image.kind() == PresentImage.Kind.GENERATED
+                        && image.image.displayIndex() == batch.images().get(batch.generatedCount() - 1).displayIndex()
+                        && readyNanos - waitStart > 200_000L) {
+                    FrameStartScheduler.onGeneratedFrameReady(
+                            batch.frameResources().logicalFrameIndex(), readyNanos);
+                }
                 presenter.pacer.imageReady();
             } else {
                 readyTrace.complete("timeout", "timeout_ms=" + GPU_READY_TIMEOUT_NANOS / 1_000_000L);
@@ -337,8 +367,10 @@ final class PresentWorker {
         }
     }
 
-    private void presentImage(PresentImageBatch batch, PreparedImage image) {
+    /** Presents one image and returns how long vkQueuePresentKHR blocked. */
+    private long presentImage(PresentImageBatch batch, PreparedImage image) {
         device.requirePresentSubmitTimeline().awaitIssued(image.submission.submissionTicket());
+        long presentStart = System.nanoTime();
         int result = swapchain.presentTarget(
                 image.target,
                 image.image,
@@ -352,12 +384,25 @@ final class PresentWorker {
                         presenter.providerId()
                 )
         );
+        long presentEnd = System.nanoTime();
+        long blockedNanos = presentEnd - presentStart;
+        boolean generated = image.image.kind() == PresentImage.Kind.GENERATED;
+        GpuHangWatchdog.record(GpuHangWatchdog.Queue.PRESENT, generated ? "presented generated" : "presented real",
+                batch.frameResources().logicalFrameIndex(), result);
+        FrameRateLog.onPresent(generated, blockedNanos);
+        if (!generated) {
+            FrameRateLog.onRealFrameShown(presentEnd - batch.producerTimeNanos());
+        }
+        // The present was still queued for these results, so its semaphore wait executes and
+        // the image goes back to the swapchain. A lost surface only reaches here as out of date
+        // once presentation is retired for shutdown; during play it fails the presenter.
         image.presented = true;
-        if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
+        if (swapchain.isSwapchainOutOfDate(result) || result == VK_SUBOPTIMAL_KHR) {
             swapchain.requestRecreate();
         } else if (result != VK_SUCCESS) {
             throw new IllegalStateException("Failed to present an application-managed image, VkResult=" + result);
         }
+        return blockedNanos;
     }
 
     private void discardBatch(PresentImageBatch batch) {

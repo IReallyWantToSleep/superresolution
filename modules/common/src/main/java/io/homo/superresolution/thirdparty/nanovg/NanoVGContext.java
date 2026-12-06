@@ -24,9 +24,8 @@ import java.util.List;
 public class NanoVGContext implements AutoCloseable {
     public static final int NVG_ANTIALIAS = 1;
     public static final int NVG_STENCIL_STROKES = 2;
-
-    private static final int DEFAULT_FLAGS = 0;
     public static final NanoVGBackendMode DEFAULT_BACKEND_MODE = NanoVGBackendMode.RHI_DIRECT;
+    private static final int DEFAULT_FLAGS = 0;
     private long nativeHandle;
 
     public NanoVGContext(int flags) {
@@ -158,12 +157,12 @@ public class NanoVGContext implements AutoCloseable {
     private static native void nRoundedRectComplex(long ctx, float x, float y, float w, float h, float tl, float tr, float bl, float br);
 
     private static native int nRoundedRectLiquidGlass(long ctx, float x, float y, float w, float h,
-                                                       float bottomLeft, float bottomRight, float topLeft, float topRight,
-                                                       float lightAngle, float lightIntensity, float refraction,
-                                                       float depth, float dispersion, float frost,
-                                                       float brightness, float contrast, float saturation, float alpha,
-                                                       float tintRed, float tintGreen, float tintBlue, float tintAlpha,
-                                                       float legibility);
+                                                      float bottomLeft, float bottomRight, float topLeft, float topRight,
+                                                      float lightAngle, float lightIntensity, float refraction,
+                                                      float depth, float dispersion, float frost,
+                                                      float brightness, float contrast, float saturation, float alpha,
+                                                      float tintRed, float tintGreen, float tintBlue, float tintAlpha,
+                                                      float legibility);
 
     private static native void nRoundedRectEllipse(long ctx, float x, float y, float w, float h, float rw, float rh);
 
@@ -204,8 +203,10 @@ public class NanoVGContext implements AutoCloseable {
     private static native void nTextAlign(long ctx, int align);
 
     private static native void nFontFaceId(long ctx, int font);
-    private static native void nFontSetVariationAxis(long ctx,int font, String axisTag, float value);
-    private static native String[] nFontGetVariationAxis(long ctx,int font);
+
+    private static native void nFontSetVariationAxis(long ctx, int font, String axisTag, float value);
+
+    private static native String[] nFontGetVariationAxis(long ctx, int font);
 
     private static native void nFontFace(long ctx, String font);
 
@@ -446,10 +447,10 @@ public class NanoVGContext implements AutoCloseable {
     }
 
     public void roundedRectLiquidGlass(float x, float y, float w, float h,
-                                      float bottomLeft, float bottomRight, float topLeft, float topRight,
-                                      float lightAngle, float lightIntensity, float refraction,
-                                      float depth, float dispersion, float frost,
-                                      float brightness, float contrast, float saturation, float alpha) {
+                                       float bottomLeft, float bottomRight, float topLeft, float topRight,
+                                       float lightAngle, float lightIntensity, float refraction,
+                                       float depth, float dispersion, float frost,
+                                       float brightness, float contrast, float saturation, float alpha) {
         roundedRectLiquidGlass(x, y, w, h, bottomLeft, bottomRight, topLeft, topRight,
                 lightAngle, lightIntensity, refraction, depth, dispersion, frost,
                 brightness, contrast, saturation, alpha,
@@ -457,17 +458,30 @@ public class NanoVGContext implements AutoCloseable {
     }
 
     public void roundedRectLiquidGlass(float x, float y, float w, float h,
-                                      float bottomLeft, float bottomRight, float topLeft, float topRight,
-                                      float lightAngle, float lightIntensity, float refraction,
-                                      float depth, float dispersion, float frost,
-                                      float brightness, float contrast, float saturation, float alpha,
-                                      float tintRed, float tintGreen, float tintBlue, float tintAlpha, float legibility) {
-        if (nRoundedRectLiquidGlass(nativeHandle, x, y, w, h,
+                                       float bottomLeft, float bottomRight, float topLeft, float topRight,
+                                       float lightAngle, float lightIntensity, float refraction,
+                                       float depth, float dispersion, float frost,
+                                       float brightness, float contrast, float saturation, float alpha,
+                                       float tintRed, float tintGreen, float tintBlue, float tintAlpha, float legibility) {
+        nRoundedRectLiquidGlass(nativeHandle, x, y, w, h,
                 bottomLeft, bottomRight, topLeft, topRight,
                 lightAngle, lightIntensity, refraction, depth, dispersion, frost,
                 brightness, contrast, saturation, alpha,
-                tintRed, tintGreen, tintBlue, tintAlpha, legibility) == 0) {
-            throw new IllegalStateException("Failed to queue NanoVG liquid glass draw");
+                tintRed, tintGreen, tintBlue, tintAlpha, legibility);
+
+    }
+
+    private void fillPlainPanel(float x, float y, float w, float h,
+                                float bottomLeft, float bottomRight, float topLeft, float topRight,
+                                float red, float green, float blue, float alpha) {
+        save();
+        try (NanoVGColor color = colorRGBAf(red, green, blue, alpha)) {
+            beginPath();
+            roundedRectVarying(x, y, w, h, topLeft, topRight, bottomRight, bottomLeft);
+            fillColor(color);
+            fill();
+        } finally {
+            restore();
         }
     }
 
@@ -588,11 +602,12 @@ public class NanoVGContext implements AutoCloseable {
         return List.of(nTextBreakLines(nativeHandle, string, breakRowWidth));
     }
 
-    public void fontSetVariationAxis(int font, String axisTag, float value){
-        nFontSetVariationAxis(nativeHandle,font,axisTag,value);
+    public void fontSetVariationAxis(int font, String axisTag, float value) {
+        nFontSetVariationAxis(nativeHandle, font, axisTag, value);
     }
-    public List<String> fontGetVariationAxis(int font){
-        return List.of(nFontGetVariationAxis(nativeHandle,font));
+
+    public List<String> fontGetVariationAxis(int font) {
+        return List.of(nFontGetVariationAxis(nativeHandle, font));
     }
 
 

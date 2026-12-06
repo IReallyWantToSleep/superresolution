@@ -32,11 +32,14 @@ import io.homo.superresolution.core.graphics.impl.shader.uniform.ShaderResourceA
 import io.homo.superresolution.core.graphics.impl.shader.uniform.ShaderResourceDescription;
 import io.homo.superresolution.core.graphics.impl.texture.ITexture;
 import io.homo.superresolution.core.graphics.impl.texture.ITextureView;
+import io.homo.superresolution.core.graphics.impl.texture.TextureFormat;
 import io.homo.superresolution.core.graphics.impl.vertex.IVertexBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 
 import java.nio.ByteBuffer;
+import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 
 import static org.lwjgl.vulkan.KHRDynamicRendering.*;
@@ -44,6 +47,7 @@ import static org.lwjgl.vulkan.VK10.*;
 
 public class VulkanCommandDecoder implements ICommandDecoder {
     private VulkanDevice vulkanDevice;
+    private final Map<TextureFormat, Integer> optimalTilingFeatures = new EnumMap<>(TextureFormat.class);
 
     public VulkanCommandDecoder(VulkanDevice vulkanDevice) {
         this.vulkanDevice = vulkanDevice;
@@ -91,8 +95,8 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             case SAMPLED_READ, STORAGE_READ -> VK_ACCESS_SHADER_READ_BIT;
             case STORAGE_WRITE -> VK_ACCESS_SHADER_WRITE_BIT;
             case STORAGE_READ_WRITE -> VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
-            case COLOR_ATTACHMENT_WRITE -> VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-            case DEPTH_ATTACHMENT_WRITE -> VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            case COLOR_ATTACHMENT_WRITE -> VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            case DEPTH_ATTACHMENT_WRITE -> VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
             case TRANSFER_SRC -> VK_ACCESS_TRANSFER_READ_BIT;
             case TRANSFER_DST -> VK_ACCESS_TRANSFER_WRITE_BIT;
         };
@@ -202,7 +206,12 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             throw new IllegalArgumentException(
                     "declareExternalResource: 仅允许外部导入纹理 (VulkanExternalTexture)");
         }
-        ext.setCurrentResourceState(vkStateFor(currentState));
+        VulkanResourceState state = vkStateFor(currentState);
+        if (ext.isFixedLayout()) {
+            state = new VulkanResourceState(ext.getCurrentLayout(), state.accessMask(),
+                    state.stageMask(), state.accessType());
+        }
+        ext.setCurrentResourceState(state);
     }
 
     @Override
@@ -213,6 +222,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
         }
         VulkanCommandBuffer vcb = (VulkanCommandBuffer) commandBuffer;
         VkCommandBuffer cmd = vcb.getNativeCommandBuffer();
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
         transitionTexture(cmd, ext, vkStateFor(targetState), "Restore External Resource Barrier");
     }
 
@@ -228,6 +238,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             long imageHandle = vulkanTexture.handle();
             VulkanCommandBuffer vulkanCommandBuffer = (VulkanCommandBuffer) commandBuffer;
             VkCommandBuffer commandBufferHandle = vulkanCommandBuffer.getNativeCommandBuffer();
+            memoryBarrier(vulkanCommandBuffer, MemoryBarrierType.ALL);
             transitionTexture(commandBufferHandle, texture, ResourceAccessType.TRANSFER_DST);
             VkImageSubresourceRange range = VkImageSubresourceRange.calloc(stack);
             range.aspectMask(VK_IMAGE_ASPECT_COLOR_BIT);
@@ -238,11 +249,12 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             withLabel(commandBufferHandle, "Clear Texture", () -> vkCmdClearColorImage(
                     commandBufferHandle,
                     imageHandle,
-                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    copyLayout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL),
                     clearColor,
                     range
             ));
             markTextureState(texture, ResourceAccessType.TRANSFER_DST);
+            memoryBarrier(vulkanCommandBuffer, MemoryBarrierType.ALL);
         }
     }
 
@@ -256,6 +268,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             long imageHandle = vulkanTexture.handle();
             VulkanCommandBuffer vulkanCommandBuffer = (VulkanCommandBuffer) commandBuffer;
             VkCommandBuffer commandBufferHandle = vulkanCommandBuffer.getNativeCommandBuffer();
+            memoryBarrier(vulkanCommandBuffer, MemoryBarrierType.ALL);
             transitionTexture(commandBufferHandle, texture, ResourceAccessType.TRANSFER_DST);
             VkImageSubresourceRange range = VkImageSubresourceRange.calloc(stack);
             range.aspectMask(VK_IMAGE_ASPECT_DEPTH_BIT);
@@ -267,11 +280,12 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             withLabel(commandBufferHandle, "Clear Texture Depth", () -> vkCmdClearDepthStencilImage(
                     commandBufferHandle,
                     imageHandle,
-                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    copyLayout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL),
                     clearDepth,
                     range
             ));
             markTextureState(texture, ResourceAccessType.TRANSFER_DST);
+            memoryBarrier(vulkanCommandBuffer, MemoryBarrierType.ALL);
         }
     }
 
@@ -285,6 +299,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             long imageHandle = vulkanTexture.handle();
             VulkanCommandBuffer vulkanCommandBuffer = (VulkanCommandBuffer) commandBuffer;
             VkCommandBuffer commandBufferHandle = vulkanCommandBuffer.getNativeCommandBuffer();
+            memoryBarrier(vulkanCommandBuffer, MemoryBarrierType.ALL);
             transitionTexture(commandBufferHandle, texture, ResourceAccessType.TRANSFER_DST);
             VkImageSubresourceRange range = VkImageSubresourceRange.calloc(stack);
             range.aspectMask(VK_IMAGE_ASPECT_STENCIL_BIT);
@@ -296,60 +311,106 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             withLabel(commandBufferHandle, "Clear Texture Stencil", () -> vkCmdClearDepthStencilImage(
                     commandBufferHandle,
                     imageHandle,
-                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    copyLayout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL),
                     clearStencil,
                     range
             ));
             markTextureState(texture, ResourceAccessType.TRANSFER_DST);
+            memoryBarrier(vulkanCommandBuffer, MemoryBarrierType.ALL);
         }
     }
 
     @Override
     public void copyTexture(ICommandBuffer commandBuffer, ITexture src, ITexture dst, int srcX0, int srcY0, int srcX1, int srcY1, int srcLevel, int dstX0, int dstY0, int dstX1, int dstY1, int dstLevel) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
+            long srcHandle = resolveImageHandle(src);
+            long dstHandle = resolveImageHandle(dst);
             VulkanCommandBuffer vulkanCommandBuffer = (VulkanCommandBuffer) commandBuffer;
             VkCommandBuffer commandBufferHandle = vulkanCommandBuffer.getNativeCommandBuffer();
+            memoryBarrier(vulkanCommandBuffer, MemoryBarrierType.ALL);
             transitionTexture(commandBufferHandle, src, ResourceAccessType.TRANSFER_SRC);
             transitionTexture(commandBufferHandle, dst, ResourceAccessType.TRANSFER_DST);
-            long srcImage = resolveImageHandle(src);
-            long dstImage = resolveImageHandle(dst);
-            int srcLayout = src instanceof VulkanExternalTexture external && external.isFixedLayout()
-                    ? external.getCurrentLayout()
-                    : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            int dstLayout = dst instanceof VulkanExternalTexture external && external.isFixedLayout()
-                    ? external.getCurrentLayout()
-                    : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 
             VkImageCopy.Buffer copyRegion = VkImageCopy.calloc(1, stack);
-            copyRegion.srcSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT);
+            copyRegion.srcSubresource().aspectMask(resolveAspectMask(src));
             copyRegion.srcSubresource().mipLevel(srcLevel);
             copyRegion.srcSubresource().baseArrayLayer(0);
             copyRegion.srcSubresource().layerCount(1);
             copyRegion.srcOffset().set(srcX0, srcY0, 0);
-            copyRegion.dstSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT);
+            copyRegion.dstSubresource().aspectMask(resolveAspectMask(dst));
             copyRegion.dstSubresource().mipLevel(dstLevel);
             copyRegion.dstSubresource().baseArrayLayer(0);
             copyRegion.dstSubresource().layerCount(1);
             copyRegion.dstOffset().set(dstX0, dstY0, 0);
-            copyRegion.extent().set(srcX1 - srcX0, srcY1 - srcY0, 1);
+            copyRegion.extent().set(
+                    Math.max(0, srcX1 - srcX0),
+                    Math.max(0, srcY1 - srcY0),
+                    1
+            );
+            int srcLayout = copyLayout(src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            int dstLayout = copyLayout(dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
             withLabel(commandBufferHandle, "Copy Texture", () -> vkCmdCopyImage(
                     commandBufferHandle,
-                    srcImage,
+                    srcHandle,
                     srcLayout,
-                    dstImage,
+                    dstHandle,
                     dstLayout,
                     copyRegion
             ));
             markTextureState(src, ResourceAccessType.TRANSFER_SRC);
             markTextureState(dst, ResourceAccessType.TRANSFER_DST);
+            memoryBarrier(vulkanCommandBuffer, MemoryBarrierType.ALL);
         }
+    }
+
+    void blitColor(VulkanCommandBuffer commands, ITexture source, ITexture target, int left, int top) {
+        var srcFormat = source.getTextureFormat();
+        var dstFormat = target.getTextureFormat();
+        if (srcFormat.isDepth() || srcFormat.isStencil() || srcFormat.isInteger()
+                || dstFormat.isDepth() || dstFormat.isStencil() || dstFormat.isInteger()) {
+            throw new IllegalArgumentException("Expected non-integer Iris color targets, got " + srcFormat + " -> " + dstFormat);
+        }
+        if (left < 0 || top < 0 || left > target.getWidth() - source.getWidth() || top > target.getHeight() - source.getHeight()) {
+            throw new IllegalArgumentException("Iris color output region does not fit the target");
+        }
+        if ((formatFeatures(srcFormat) & VK_FORMAT_FEATURE_BLIT_SRC_BIT) == 0 || (formatFeatures(dstFormat) & VK_FORMAT_FEATURE_BLIT_DST_BIT) == 0) {
+            throw new IllegalArgumentException("Device does not support color blit " + srcFormat + " -> " + dstFormat);
+        }
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkCommandBuffer handle = commands.getNativeCommandBuffer();
+            memoryBarrier(commands, MemoryBarrierType.ALL);
+            transitionTexture(handle, source, ResourceAccessType.TRANSFER_SRC);
+            transitionTexture(handle, target, ResourceAccessType.TRANSFER_DST);
+            var region = VkImageBlit.calloc(1, stack);
+            region.srcSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+            region.dstSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+            region.srcOffsets(1).set(source.getWidth(), source.getHeight(), 1);
+            region.dstOffsets(0).set(left, top, 0);
+            region.dstOffsets(1).set(left + source.getWidth(), top + source.getHeight(), 1);
+            vkCmdBlitImage(handle, resolveImageHandle(source), copyLayout(source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL),
+                    resolveImageHandle(target), copyLayout(target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL), region, VK_FILTER_NEAREST);
+            markTextureState(source, ResourceAccessType.TRANSFER_SRC);
+            markTextureState(target, ResourceAccessType.TRANSFER_DST);
+            memoryBarrier(commands, MemoryBarrierType.ALL);
+        }
+    }
+
+    private int formatFeatures(TextureFormat format) {
+        return optimalTilingFeatures.computeIfAbsent(format, key -> {
+            try (var stack = MemoryStack.stackPush()) {
+                var properties = VkFormatProperties.malloc(stack);
+                vkGetPhysicalDeviceFormatProperties(vulkanDevice.getPhysicalDevice(), key.vk(), properties);
+                return properties.optimalTilingFeatures();
+            }
+        });
     }
 
     @Override
     public void copyBuffer(ICommandBuffer commandBuffer, IBuffer src, IBuffer dst, long srcOffset, long dstOffset, long size) {
         VulkanCommandBuffer vcb = (VulkanCommandBuffer) commandBuffer;
         VkCommandBuffer cmd = vcb.getNativeCommandBuffer();
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkBufferCopy.Buffer copyRegion = VkBufferCopy.calloc(1, stack)
                     .srcOffset(srcOffset)
@@ -357,6 +418,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
                     .size(size);
             withLabel(cmd, "Copy Buffer", () -> vkCmdCopyBuffer(cmd, src.handle(), dst.handle(), copyRegion));
         }
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
     }
 
     @Override
@@ -434,6 +496,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
         stagingBuffer.writeHostVisible(src, 0);
 
         VkCommandBuffer cmd = vcb.getNativeCommandBuffer();
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkBufferCopy.Buffer copyRegion = VkBufferCopy.calloc(1, stack)
                     .srcOffset(0)
@@ -463,6 +526,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             ));
         }
 
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
         vcb.addTransientResource(stagingBuffer);
     }
 
@@ -483,6 +547,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
 
         VkCommandBuffer cmd = vcb.getNativeCommandBuffer();
 
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
         transitionTexture(cmd, texture, ResourceAccessType.TRANSFER_DST);
 
         VulkanBuffer stagingBuffer = new VulkanBuffer(
@@ -511,14 +576,17 @@ public class VulkanCommandDecoder implements ICommandDecoder {
                     cmd,
                     stagingBuffer.handle(),
                     vkTexture.handle(),
-                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    copyLayout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL),
                     copyRegion
             ));
         }
 
         vcb.addTransientResource(stagingBuffer);
-
-        transitionTexture(cmd, texture, ResourceAccessType.SAMPLED_READ);
+        markTextureState(texture, ResourceAccessType.TRANSFER_DST);
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
+        if (!vkTexture.usesGeneralLayout()) {
+            transitionTexture(cmd, texture, ResourceAccessType.SAMPLED_READ);
+        }
     }
 
     @Override
@@ -602,6 +670,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
         }
 
         VkCommandBuffer cmd = vcb.getNativeCommandBuffer();
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
         VulkanFramebuffer vkFramebuffer = (VulkanFramebuffer) vkRenderPass.frameBuffer();
 
         ITexture colorAttachment = vkFramebuffer.getColorAttachmentTexture();
@@ -630,9 +699,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
                 colorAttachmentInfo = VkRenderingAttachmentInfoKHR.calloc(1, stack)
                         .sType(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR)
                         .imageView(colorImageView)
-                        .imageLayout(colorAttachment instanceof VulkanExternalTexture
-                                ? ((VulkanExternalTexture) colorAttachment).getCurrentLayout()
-                                : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+                        .imageLayout(VulkanLayoutTracked.layoutFor(colorAttachment, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL))
                         .loadOp(loadOp)
                         .storeOp(VK_ATTACHMENT_STORE_OP_STORE);
 
@@ -660,7 +727,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
                 depthAttachmentInfo = VkRenderingAttachmentInfoKHR.calloc(stack)
                         .sType(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR)
                         .imageView(depthImageView)
-                        .imageLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+                        .imageLayout(VulkanLayoutTracked.layoutFor(depthAttachment, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL))
                         .loadOp(depthLoadOp)
                         .storeOp(VK_ATTACHMENT_STORE_OP_STORE);
 
@@ -676,7 +743,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
                     stencilAttachmentInfo = VkRenderingAttachmentInfoKHR.calloc(stack)
                             .sType(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR)
                             .imageView(depthImageView)
-                            .imageLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+                            .imageLayout(VulkanLayoutTracked.layoutFor(depthAttachment, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL))
                             .loadOp(stencilLoadOp)
                             .storeOp(VK_ATTACHMENT_STORE_OP_STORE);
 
@@ -713,6 +780,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
         endLabel(cmd);
 
         vcb._endRenderPass();
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
     }
 
     @Override
@@ -734,7 +802,8 @@ public class VulkanCommandDecoder implements ICommandDecoder {
         vkGraphicsPipeline.ensurePipelineCreated();
 
         VulkanPipelineDescriptorSet vkDescriptorSet = (VulkanPipelineDescriptorSet) pipeline.descriptorSet();
-        prepareDescriptorResources(cmd, vkDescriptorSet, VK_PIPELINE_BIND_POINT_GRAPHICS);
+        prepareDescriptorResources(vcb, vkDescriptorSet, VK_PIPELINE_BIND_POINT_GRAPHICS);
+        vcb.graphicsTextureBindings = snapshotTextureBindings(vkDescriptorSet, VK_PIPELINE_BIND_POINT_GRAPHICS);
 
         long pipelineHandle = vkGraphicsPipeline.getPipeline();
         withLabel(cmd, "Bind Render Pipeline", () -> {
@@ -765,7 +834,8 @@ public class VulkanCommandDecoder implements ICommandDecoder {
 
         VkCommandBuffer cmd = vcb.getNativeCommandBuffer();
         VulkanPipelineDescriptorSet vkDescriptorSet = (VulkanPipelineDescriptorSet) pipeline.descriptorSet();
-        prepareDescriptorResources(cmd, vkDescriptorSet, VK_PIPELINE_BIND_POINT_COMPUTE);
+        prepareDescriptorResources(vcb, vkDescriptorSet, VK_PIPELINE_BIND_POINT_COMPUTE);
+        vcb.computeTextureBindings = snapshotTextureBindings(vkDescriptorSet, VK_PIPELINE_BIND_POINT_COMPUTE);
 
         long pipelineHandle = vkComputePipeline.getPipeline();
         withLabel(cmd, "Bind Compute Pipeline", () -> {
@@ -802,6 +872,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             throw new IllegalArgumentException("draw: firstVertex must not be negative");
         }
 
+        validateGraphicsTextureAccesses(vcb);
         withLabel(cmd, "Draw", () -> {
             if (vertexBuffer != null) {
                 try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -811,6 +882,7 @@ public class VulkanCommandDecoder implements ICommandDecoder {
 
             vkCmdDraw(cmd, vertexCount, 1, firstVertex, 0);
         });
+        markDescriptorResources(vcb, VK_PIPELINE_BIND_POINT_GRAPHICS);
     }
 
     @Override
@@ -825,12 +897,18 @@ public class VulkanCommandDecoder implements ICommandDecoder {
         }
         VkCommandBuffer cmd = vcb.getNativeCommandBuffer();
 
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
         withLabel(cmd, "Compute", () -> vkCmdDispatch(cmd, groupCountX, groupCountY, groupCountZ));
+        markDescriptorResources(vcb, VK_PIPELINE_BIND_POINT_COMPUTE);
+        memoryBarrier(vcb, MemoryBarrierType.ALL);
     }
 
     @Override
     public void memoryBarrier(ICommandBuffer commandBuffer, MemoryBarrierType... barriers) {
         VulkanCommandBuffer vcb = (VulkanCommandBuffer) commandBuffer;
+        if (vcb.isRenderPassActive()) {
+            throw new IllegalStateException("memoryBarrier: barriers must be recorded outside a render pass");
+        }
         VkCommandBuffer cmd = vcb.getNativeCommandBuffer();
         boolean all = false;
         for (MemoryBarrierType barrier : barriers) {
@@ -897,17 +975,8 @@ public class VulkanCommandDecoder implements ICommandDecoder {
         }
 
         VulkanResourceState current = vlt.getCurrentResourceState();
-        VulkanResourceState transitionTarget = target;
-        if (texture instanceof VulkanExternalTexture external && external.isFixedLayout()) {
-            transitionTarget = new VulkanResourceState(
-                    current.layout(),
-                    target.accessMask(),
-                    target.stageMask(),
-                    target.accessType()
-            );
-        }
-        final VulkanResourceState resolvedTarget = transitionTarget;
-        if (!requiresBarrier(current, resolvedTarget)) {
+        final VulkanResourceState resolvedTarget = textureStateFor(texture, target);
+        if (!current.requiresBarrier(resolvedTarget)) {
             vlt.setCurrentResourceState(resolvedTarget);
             return;
         }
@@ -941,50 +1010,91 @@ public class VulkanCommandDecoder implements ICommandDecoder {
         vlt.setCurrentResourceState(resolvedTarget);
     }
 
-    private boolean requiresBarrier(VulkanResourceState current, VulkanResourceState target) {
-        if (current == null) {
-            return true;
-        }
-        if (current.layout() != target.layout()) {
-            return true;
-        }
-        if (current.accessType() == target.accessType() && current.stageMask() == target.stageMask() && current.accessMask() == target.accessMask()) {
-            return false;
-        }
-        return current.accessType().includesWrite() || target.accessType().includesWrite();
+    private VulkanResourceState textureStateFor(ITexture texture, VulkanResourceState target) {
+        return new VulkanResourceState(
+                VulkanLayoutTracked.layoutFor(texture, target.layout()),
+                target.accessMask(),
+                target.stageMask(),
+                target.accessType()
+        );
     }
 
     private void markTextureState(ITexture texture, ResourceAccessType target) {
         if (texture instanceof VulkanLayoutTracked vlt) {
-            VulkanResourceState targetState = vkStateFor(target);
-            if (texture instanceof VulkanExternalTexture external && external.isFixedLayout()) {
-                targetState = new VulkanResourceState(
-                        external.getCurrentLayout(),
-                        targetState.accessMask(),
-                        targetState.stageMask(),
-                        targetState.accessType()
-                );
-            }
-            vlt.setCurrentResourceState(targetState);
+            vlt.setCurrentResourceState(textureStateFor(texture, vkStateFor(target)));
         }
     }
 
-    private void prepareDescriptorResources(VkCommandBuffer cmd, VulkanPipelineDescriptorSet descriptorSet, int bindPoint) {
+    private void prepareDescriptorResources(VulkanCommandBuffer commands, VulkanPipelineDescriptorSet descriptorSet, int bindPoint) {
         for (Map.Entry<String, PipelineDescriptorSet.ResourceBinding> entry : descriptorSet.getBindings().entrySet()) {
             PipelineDescriptorSet.ResourceBinding binding = entry.getValue();
             ITexture texture = resolveTrackingTarget(binding);
-            if (texture == null) {
+            ResourceAccessType accessType = descriptorAccessFor(descriptorSet, entry.getKey(), binding);
+            if (!(texture instanceof VulkanLayoutTracked tracked) || accessType == null) {
                 continue;
             }
-            ResourceAccessType accessType = switch (binding.type()) {
-                case SAMPLER_TEXTURE -> ResourceAccessType.SAMPLED_READ;
-                case STORAGE_IMAGE -> storageAccessFor(descriptorSet, entry.getKey());
-                default -> null;
-            };
-            if (accessType != null) {
-                transitionTexture(cmd, texture, vkStateFor(accessType, bindPoint), "Prepare Descriptor Resource");
+            VulkanResourceState target = textureStateFor(texture, vkStateFor(accessType, bindPoint));
+            if (commands.isRenderPassActive()) {
+                if (tracked.getCurrentLayout() != target.layout()) {
+                    throw new IllegalStateException("bindPipeline(graphics): texture layout must be prepared outside a render pass");
+                }
+            } else if (tracked.getCurrentLayout() != target.layout()) {
+                transitionTexture(commands.getNativeCommandBuffer(), texture, target, "Prepare Descriptor Resource");
             }
         }
+    }
+
+    private Map<ITexture, VulkanResourceState> snapshotTextureBindings(VulkanPipelineDescriptorSet descriptorSet, int bindPoint) {
+        Map<ITexture, VulkanResourceState> bindings = new IdentityHashMap<>();
+        for (Map.Entry<String, PipelineDescriptorSet.ResourceBinding> entry : descriptorSet.getBindings().entrySet()) {
+            ITexture texture = resolveTrackingTarget(entry.getValue());
+            ResourceAccessType accessType = descriptorAccessFor(descriptorSet, entry.getKey(), entry.getValue());
+            if (texture instanceof VulkanLayoutTracked && accessType != null) {
+                bindings.merge(texture, textureStateFor(texture, vkStateFor(accessType, bindPoint)), (first, second) ->
+                        new VulkanResourceState(first.layout(), first.accessMask() | second.accessMask(),
+                                first.stageMask() | second.stageMask(),
+                                first.conflictsWith(second) ? ResourceAccessType.STORAGE_READ_WRITE : ResourceAccessType.SAMPLED_READ));
+            }
+        }
+        return bindings;
+    }
+
+    private void validateGraphicsTextureAccesses(VulkanCommandBuffer commands) {
+        VulkanFramebuffer framebuffer = (VulkanFramebuffer) commands.getActiveRenderPass().frameBuffer();
+        for (Map.Entry<ITexture, VulkanResourceState> entry : commands.graphicsTextureBindings.entrySet()) {
+            ITexture texture = entry.getKey();
+            VulkanResourceState previous = commands.renderPassTextureAccesses.get(texture);
+            if (previous != null && previous.conflictsWith(entry.getValue())) {
+                throw new IllegalStateException("draw: storage image dependencies require separate render passes");
+            }
+            long image = resolveImageHandle(texture);
+            if ((framebuffer.getColorAttachmentTexture() != null
+                    && image == resolveImageHandle(framebuffer.getColorAttachmentTexture()))
+                    || (framebuffer.getDepthAttachmentTexture() != null
+                    && image == resolveImageHandle(framebuffer.getDepthAttachmentTexture()))) {
+                throw new IllegalStateException("draw: attachment feedback is not supported");
+            }
+        }
+    }
+
+    private void markDescriptorResources(VulkanCommandBuffer commands, int bindPoint) {
+        Map<ITexture, VulkanResourceState> bindings = bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS
+                ? commands.graphicsTextureBindings : commands.computeTextureBindings;
+        for (Map.Entry<ITexture, VulkanResourceState> entry : bindings.entrySet()) {
+            ((VulkanLayoutTracked) entry.getKey()).setCurrentResourceState(entry.getValue());
+            if (bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS) {
+                commands.renderPassTextureAccesses.put(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    private ResourceAccessType descriptorAccessFor(VulkanPipelineDescriptorSet descriptorSet, String name,
+                                                  PipelineDescriptorSet.ResourceBinding binding) {
+        return switch (binding.type()) {
+            case SAMPLER_TEXTURE -> ResourceAccessType.SAMPLED_READ;
+            case STORAGE_IMAGE -> storageAccessFor(descriptorSet, name);
+            default -> null;
+        };
     }
 
     private ResourceAccessType storageAccessFor(VulkanPipelineDescriptorSet descriptorSet, String resourceName) {
@@ -1027,5 +1137,9 @@ public class VulkanCommandDecoder implements ICommandDecoder {
             return VK_IMAGE_ASPECT_DEPTH_BIT;
         }
         return VK_IMAGE_ASPECT_COLOR_BIT;
+    }
+
+    private int copyLayout(ITexture texture, int fallback) {
+        return VulkanLayoutTracked.layoutFor(texture, fallback);
     }
 }

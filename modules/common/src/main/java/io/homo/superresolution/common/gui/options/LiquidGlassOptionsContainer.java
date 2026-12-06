@@ -19,8 +19,13 @@
 package io.homo.superresolution.common.gui.options;
 
 import io.homo.superresolution.core.gui.core.UIInputState;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassColorControls;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassParameters;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassTint;
 import io.homo.superresolution.core.gui.core.backends.render.RenderContext;
+import io.homo.superresolution.core.gui.core.impl.Rectangle;
 import io.homo.superresolution.core.gui.widgets.glass.LiquidGlassStyle;
+import io.homo.superresolution.core.utils.Color;
 import io.homo.superresolution.thirdparty.yoga.appliedenergistics.yoga.YogaEdge;
 import io.homo.superresolution.thirdparty.yoga.appliedenergistics.yoga.YogaGutter;
 
@@ -32,6 +37,13 @@ public class LiquidGlassOptionsContainer extends OptionBuilder.OptionsContainer 
 
     @Override
     protected void renderSelf(RenderContext ctx, UIInputState inputState) {
-        LiquidGlassStyle.drawPanel(ctx, getBounds(), 24f);
+        Rectangle bounds = getBounds();
+        ctx.roundedRectLiquidGlass(
+                bounds.x, bounds.y, bounds.width, bounds.height,
+                24f, 24f, 24f, 24f,
+                LiquidGlassStyle.getPanelLiquidGlassParameters(),
+                LiquidGlassColorControls.DEFAULT,
+                LiquidGlassTint.from(Color.rgba(27, 27, 27, 0.4f), 0f)
+        );
     }
 }

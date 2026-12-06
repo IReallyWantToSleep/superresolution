@@ -180,6 +180,8 @@ if (srConfigsDir.exists()) {
             val buildTasks = (listOf("common") + platforms).map { ":$it:build" }
             setTasks(buildTasks)
             startParameter.projectProperties["minecraft_version_config"] = versionName
+            startParameter.projectProperties["is_vulkan"] = versionName.endsWith(".vk").toString()
+            startParameter.excludedTaskNames.add(":native:build")
             startParameter.isContinueOnFailure = true
             startParameter.consoleOutput = ConsoleOutput.Plain
         }

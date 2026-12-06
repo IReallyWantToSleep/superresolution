@@ -21,7 +21,7 @@ package io.homo.superresolution.core.streamline;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 
-public final class StreamlineSession implements AutoCloseable {
+public final class StreamlineSession  {
     private final AtomicLong nativeHandle;
 
     private StreamlineSession(long nativeHandle) {
@@ -116,7 +116,6 @@ public final class StreamlineSession implements AutoCloseable {
         return result;
     }
 
-    @Override
     public void close() {
         int result = shutdown();
         if (result != 0) {
@@ -124,9 +123,6 @@ public final class StreamlineSession implements AutoCloseable {
         }
     }
 
-    /**
-     * This API is not thread safe. Call it immediately after creating the Vulkan device.
-     */
     public int setVulkanInfo(StreamlineTypes.VulkanInfo info) {
         Objects.requireNonNull(info, "info");
         if (info.device == 0L || info.instance == 0L || info.physicalDevice == 0L) {

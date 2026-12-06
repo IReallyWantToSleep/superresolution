@@ -24,6 +24,11 @@ import io.homo.superresolution.core.graphics.impl.texture.TextureDescription;
 import io.homo.superresolution.core.graphics.impl.texture.TextureType;
 import io.homo.superresolution.core.graphics.impl.texture.TextureUsages;
 import io.homo.superresolution.core.graphics.opengl.texture.GlTexture2D;
+#if IS_VULKAN == 1
+import io.homo.superresolution.common.debug.VulkanHangBisect;
+import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
+import io.homo.superresolution.core.graphics.vulkan.VulkanExternalTexture;
+#endif
 
 import java.util.List;
 import java.util.function.Supplier;
@@ -36,9 +41,18 @@ public class ShaderCompatTextureInfo {
     private final TextureRegion region;
     private final boolean isOutput;
     private final String name;
+    #if IS_VULKAN == 1
+    private ITexture internalTexture;
+    private ITexture processedTexture;
+    /** The Iris image limited to the input region, when the region starts at the origin. */
+    private VulkanExternalTexture regionView;
+    private VulkanExternalTexture regionViewSource;
+    /** Whether this frame's input is {@link #regionView}, read in place instead of copied. */
+    private boolean readInPlace;
+    #else
     private GlTexture2D internalTexture;
     private GlTexture2D processedTexture;
-    private ITexture cachedSourceTexture;
+    #endif
 
     public ShaderCompatTextureInfo(Supplier<ITexture> sourceTextureSupplier, TextureRegion region, boolean isOutput, String name) {
         this.sourceTextureSupplier = sourceTextureSupplier;
@@ -58,13 +72,28 @@ public class ShaderCompatTextureInfo {
     }
 
     public ITexture getSourceTexture() {
-        if (cachedSourceTexture == null) {
-            cachedSourceTexture = sourceTextureSupplier.get();
+        // Iris can replace a buffer's view without replacing the renderer or pass.
+        return sourceTextureSupplier.get();
+    }
+
+    public int[] getResolvedRegion() {
+        ITexture sourceTexture = getSourceTexture();
+        if (sourceTexture == null) {
+            throw new IllegalStateException("Shader compatibility input is unavailable: " + name);
         }
-        return cachedSourceTexture;
+        return region.resolveChecked(RenderHandlerManager.getRenderSize(), RenderHandlerManager.getScreenSize(),
+                sourceTexture.getWidth(), sourceTexture.getHeight());
     }
 
     public ITexture getInternalTexture() {
+        if (!isOutput && canUseSourceTextureDirectly()) {
+            return getSourceTexture();
+        }
+        #if IS_VULKAN == 1
+        if (readInPlace) {
+            return regionView;
+        }
+        #endif
         return internalTexture;
     }
 
@@ -85,12 +114,11 @@ public class ShaderCompatTextureInfo {
         if (sourceTexture == null) {
             return false;
         }
-        int[] resolvedRegion = region.resolve(RenderHandlerManager.getRenderSize(), RenderHandlerManager.getScreenSize());
+        int[] resolvedRegion = getResolvedRegion();
         return resolvedRegion[0] == 0 &&
-                resolvedRegion[1] == 0
-                /*&&
+                resolvedRegion[1] == 0 &&
                 resolvedRegion[2] == sourceTexture.getWidth() &&
-                resolvedRegion[3] == sourceTexture.getHeight()*/;
+                resolvedRegion[3] == sourceTexture.getHeight();
     }
 
     public ITexture getAlgorithmTexture(boolean forceInternalTexture) {
@@ -104,19 +132,51 @@ public class ShaderCompatTextureInfo {
     }
 
     public void updateTexture() {
+        updateTexture(false);
+    }
+
+    /**
+     * Brings this frame's input up to date: copies the region out of the Iris image, unless the
+     * input can be read where it is.
+     *
+     * @param allowReadInPlace whether every reader of this input this frame addresses texels from
+     *                         the origin, as the upscale interop and the frame-generation captures
+     *                         do. On Minecraft's Vulkan backend such an input with a region that
+     *                         starts at the origin is then read through a region-sized view of the
+     *                         Iris image instead of a per-frame copy. Pass false when a
+     *                         pre-processing pass reads it, since that may sample with normalized
+     *                         coordinates, which a view of the larger image would scale.
+     */
+    public void updateTexture(boolean allowReadInPlace) {
+        #if IS_VULKAN == 1
+        readInPlace = false;
+        #endif
         ITexture sourceTexture = getSourceTexture();
         if (sourceTexture == null) return;
 
-        int width = region.resolve(RenderHandlerManager.getRenderSize(), RenderHandlerManager.getScreenSize())[2];
-        int height = region.resolve(RenderHandlerManager.getRenderSize(), RenderHandlerManager.getScreenSize())[3];
-        int sourceX = region.resolve(RenderHandlerManager.getRenderSize(), RenderHandlerManager.getScreenSize())[0];
-        int sourceY = region.resolve(RenderHandlerManager.getRenderSize(), RenderHandlerManager.getScreenSize())[1];
+        int[] resolvedRegion = getResolvedRegion();
+        int width = resolvedRegion[2];
+        int height = resolvedRegion[3];
+        int sourceX = resolvedRegion[0];
+        int sourceY = resolvedRegion[1];
+
+        if (!isOutput && canUseSourceTextureDirectly()) {
+            return;
+        }
+        #if IS_VULKAN == 1
+        if (allowReadInPlace && VulkanHangBisect.IN_PLACE_INPUTS && !isOutput
+                && updateRegionView(sourceTexture, resolvedRegion)) {
+            readInPlace = true;
+            return;
+        }
+        #endif
 
         if (internalTexture == null) {
             createInternalTexture(width, height);
         } else if (internalTexture.getWidth() != width ||
                 internalTexture.getHeight() != height ||
                 internalTexture.getTextureFormat() != sourceTexture.getTextureFormat()) {
+            awaitOwnedTextureUsers();
             internalTexture.destroy();
             destroyProcessedTexture();
             createInternalTexture(width, height);
@@ -135,6 +195,21 @@ public class ShaderCompatTextureInfo {
         }
     }
 
+    #if IS_VULKAN == 1
+    /** Points {@link #regionView} at the region of the current Iris image; false if it can't be. */
+    private boolean updateRegionView(ITexture sourceTexture, int[] region) {
+        if (region[0] != 0 || region[1] != 0 || !(sourceTexture instanceof VulkanExternalTexture source)) {
+            return false;
+        }
+        if (regionView == null || regionViewSource != source
+                || regionView.getWidth() != region[2] || regionView.getHeight() != region[3]) {
+            regionView = source.originRegion(region[2], region[3]);
+            regionViewSource = source;
+        }
+        return true;
+    }
+    #endif
+
     public void createInternalTexture(int width, int height) {
         ITexture sourceTexture = getSourceTexture();
         if (sourceTexture == null) return;
@@ -144,7 +219,7 @@ public class ShaderCompatTextureInfo {
     private void ensureProcessedTexture() {
         ITexture sourceTexture = getSourceTexture();
         if (sourceTexture == null) return;
-        int[] resolvedRegion = region.resolve(RenderHandlerManager.getRenderSize(), RenderHandlerManager.getScreenSize());
+        int[] resolvedRegion = getResolvedRegion();
         int width = resolvedRegion[2];
         int height = resolvedRegion[3];
         if (processedTexture == null) {
@@ -152,14 +227,33 @@ public class ShaderCompatTextureInfo {
         } else if (processedTexture.getWidth() != width ||
                 processedTexture.getHeight() != height ||
                 processedTexture.getTextureFormat() != sourceTexture.getTextureFormat()) {
+            awaitOwnedTextureUsers();
             processedTexture.destroy();
             processedTexture = createTexture(width, height, "SRIrisCompatProcessedTexture-%s".formatted(this.name));
         }
     }
 
+    #if IS_VULKAN == 1
+    private ITexture createTexture(int width, int height, String label) {
+    #else
     private GlTexture2D createTexture(int width, int height, String label) {
+    #endif
         ITexture sourceTexture = getSourceTexture();
         if (sourceTexture == null) return null;
+        #if IS_VULKAN == 1
+        TextureUsages usages = TextureUsages.create().sampler().transferSource().transferDestination();
+        if (sourceTexture.getTextureFormat().isDepth()) {
+            usages.attachmentDepth();
+        } else {
+            usages.storage();
+        }
+        return io.homo.superresolution.core.RenderSystems.current().device().createTexture(
+                TextureDescription.create()
+                        .width(width).height(height)
+                        .type(TextureType.Texture2D).mipmapsDisabled()
+                        .usages(usages)
+                        .format(sourceTexture.getTextureFormat()).label(label).build());
+        #else
         return GlTexture2D.create(
                 TextureDescription.create()
                         .width(width)
@@ -171,23 +265,43 @@ public class ShaderCompatTextureInfo {
                         .label(label)
                         .build()
         );
+        #endif
     }
 
+    #if IS_VULKAN == 1
     public void replaceInternalTexture(ITexture newTexture) {
+    #else
+    public void replaceInternalTexture(GlTexture2D newTexture) {
+    #endif
+        awaitOwnedTextureUsers();
         if (internalTexture != null) {
             internalTexture.destroy();
         }
         destroyProcessedTexture();
-        this.internalTexture = (GlTexture2D) newTexture;
+        this.internalTexture = newTexture;
     }
 
     public void destroy() {
+        awaitOwnedTextureUsers();
         if (internalTexture != null) {
             internalTexture.destroy();
             internalTexture = null;
         }
         destroyProcessedTexture();
-        cachedSourceTexture = null;
+        #if IS_VULKAN == 1
+        // The view owns nothing; the Iris image belongs to Iris.
+        regionView = null;
+        regionViewSource = null;
+        readInPlace = false;
+        #endif
+    }
+
+    private void awaitOwnedTextureUsers() {
+        #if IS_VULKAN == 1
+        if ((internalTexture != null || processedTexture != null) && B3DVulkanBridge.isB3DVulkanBackend()) {
+            B3DVulkanBridge.awaitIdle();
+        }
+        #endif
     }
 
     private void destroyProcessedTexture() {
@@ -201,6 +315,14 @@ public class ShaderCompatTextureInfo {
             ITexture src, int srcX, int srcY, int srcWidth, int srcHeight,
             ITexture dest, int destX, int destY
     ) {
+        #if IS_VULKAN == 1
+        if (B3DVulkanBridge.isB3DVulkanBackend()) {
+            B3DVulkanBridge.recordCommands(commandBuffer -> commandBuffer.copyTexture(
+                    src, dest, srcX, srcY, srcX + srcWidth, srcY + srcHeight, 0,
+                    destX, destY, destX + srcWidth, destY + srcHeight, 0));
+            return;
+        }
+        #endif
         glCopyImageSubData(
                 (int) src.handle(), GL_TEXTURE_2D, 0,
                 srcX, srcY, 0,

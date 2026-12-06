@@ -37,6 +37,7 @@ import io.homo.superresolution.common.config.enums.CaptureMode;
 import io.homo.superresolution.common.config.enums.InternalTextureFormat;
 import io.homo.superresolution.common.config.special.SpecialConfigs;
 import io.homo.superresolution.api.registry.framegeneration.FrameGenerationGroups;
+import io.homo.superresolution.common.framegeneration.FrameGeneration;
 import io.homo.superresolution.common.framegeneration.FrameGenerationMode;
 import io.homo.superresolution.common.framegeneration.FrameGenerationDescriptions;
 import io.homo.superresolution.common.lowlatency.LowLatency;
@@ -79,6 +80,7 @@ public class SuperResolutionConfig {
     public static final BooleanValue ENABLE_RENDER_DOC;
     public static final BooleanValue ENABLE_IMGUI;
     public static final BooleanValue ENABLE_PRESENT_INDICATOR;
+    public static final BooleanValue LOG_FRAME_RATE;
     public static final BooleanValue PAUSE_GAME_ON_GUI;
     public static final BooleanValue AUTO_HIDE_SHADERPACK_DISABLED_ALGORITHMS;
     public static final StringListValue INJECT_POST_CHAIN_BLACKLIST;
@@ -261,6 +263,11 @@ public class SuperResolutionConfig {
                 () -> false,
                 "Stamp a small square onto every presented frame (white = rendered, cyan = generated) to visualize frame generation cadence"
         );
+        LOG_FRAME_RATE = builder.defineBoolean(
+                "debug/log_frame_rate",
+                () -> false,
+                "Log the frame rate once a second: rendered and shown fps, frame times, present blocking, low-latency sleep, frame cap and driver latency"
+        );
         ENABLE_EXPERIMENTAL_ALGORITHMS = builder.defineBoolean(
                 "experiment/enable_experimental_algorithms",
                 () -> false,
@@ -365,17 +372,14 @@ public class SuperResolutionConfig {
 
         FRAME_GENERATION_PROVIDER = builder.defineString(
                 "frame_generation/provider",
-                () -> FrameGenerationDescriptions.AUTO_ID,
-                "DLSS Frame Generation algorithm group. The automatic entry considers every registered group.",
-                // Not checked against the registry: backends register later (and external
-                // ones later still), so an id is only resolved when it is used. An
-                // unknown id falls back to the automatic entry in FrameGeneration.mode().
+                () -> FrameGenerationDescriptions.OFF_ID,
+                "Frame Generation algorithm group. Off disables frame generation.",
                 value -> value != null && !value.isBlank()
         );
 
         FRAME_GENERATION_BACKEND = builder.defineString(
                 "frame_generation/backend",
-                () -> FrameGenerationDescriptions.AUTO_ID,
+                () -> FrameGenerationDescriptions.BACKEND_AUTO_ID,
                 "Concrete DLSS Frame Generation backend preference. Auto keeps the registered backend priority.",
                 value -> value != null && !value.isBlank()
         );
@@ -418,7 +422,7 @@ public class SuperResolutionConfig {
     }
 
     public static boolean isIrisExtensionEnabledAtStartup() {
-        #if MC_VER > MC_1_21_11
+        #if MC_VER > MC_1_21_11 && IS_VULKAN == 0
         return startupOptionsFrozen && irisExtensionStartup;
         #else
         return false;
@@ -443,6 +447,10 @@ public class SuperResolutionConfig {
 
     public static AlgorithmDescription<?> getDefaultAlgorithm() {
         if (B3DVulkanBridge.isB3DVulkanBackend()) {
+            #if MC_VER == MC_26_3 && IS_VULKAN == 1
+            AlgorithmDescription<?> spatial = AlgorithmRegistry.getDescriptionByID("fsr1");
+            if (spatial != null && Platform.currentPlatform.isInstallIris()) return spatial;
+            #endif
             return AlgorithmDescriptions.NONE;
         }
         try {
@@ -452,7 +460,7 @@ public class SuperResolutionConfig {
             return fsr1 != null ? fsr1 : AlgorithmDescriptions.NONE;
         }
         for (AlgorithmDescription<?> algorithmDescription : AlgorithmRegistry.getAlgorithmMap().values()) {
-            if (algorithmDescription.requirement.check().support()) {
+            if (algorithmDescription.checkRequirements().support()) {
                 return algorithmDescription;
             }
         }
@@ -478,7 +486,9 @@ public class SuperResolutionConfig {
             return algo;
         }
 
-        if (!algo.requirement.check().support() && !Platform.currentPlatform.isDevelopmentEnvironment()) {
+        var requirements = algo.checkRequirements();
+        if (!requirements.graphicsPathSupported()
+                || (!requirements.support() && !Platform.currentPlatform.isDevelopmentEnvironment())) {
             SuperResolution.LOGGER.warn("Algorithm {} is unsupported; falling back to the default algorithm", algo.displayName);
             AlgorithmDescription<?> defaultAlgo = getDefaultAlgorithm();
             UPSCALE_ALGO.set(defaultAlgo.codeName);
@@ -502,6 +512,12 @@ public class SuperResolutionConfig {
     public static synchronized boolean setUpscaleAlgorithm(AlgorithmDescription<?> newAlgo) {
         if (newAlgo == null) {
             newAlgo = getDefaultAlgorithm();
+        }
+        var requirements = newAlgo.checkRequirements();
+        if (!requirements.graphicsPathSupported()
+                || (!requirements.support() && !Platform.currentPlatform.isDevelopmentEnvironment())) {
+            SuperResolution.LOGGER.warn("Algorithm {} is unsupported for the current graphics path", newAlgo.displayName);
+            return false;
         }
 
         String algoName = UPSCALE_ALGO.get();
@@ -656,7 +672,13 @@ public class SuperResolutionConfig {
     }
 
     public static boolean isEnableImgui() {
+        #if MC_VER >= MC_26_3
+        // The ImGui overlay runs on ImGui's GLFW backend, and Minecraft 26.3 replaced GLFW with
+        // SDL3: its classes are gone, so loading ImguiMain would crash the game.
+        return false;
+        #else
         return ENABLE_IMGUI.get();
+        #endif
     }
 
     public static void setEnableImgui(boolean value) {
@@ -677,6 +699,14 @@ public class SuperResolutionConfig {
 
     public static void setEnablePresentIndicator(boolean value) {
         ENABLE_PRESENT_INDICATOR.set(value);
+    }
+
+    public static boolean isLogFrameRate() {
+        return LOG_FRAME_RATE.get();
+    }
+
+    public static void setLogFrameRate(boolean value) {
+        LOG_FRAME_RATE.set(value);
     }
 
     public static PresentationBackendType getPresentationBackend() {
@@ -909,7 +939,7 @@ public class SuperResolutionConfig {
             default -> stored;
         };
         if (!migrated.equals(stored)) {
-            if (FrameGenerationDescriptions.AUTO_ID.equals(FRAME_GENERATION_BACKEND.get())) {
+            if (FrameGenerationDescriptions.BACKEND_AUTO_ID.equals(FRAME_GENERATION_BACKEND.get())) {
                 FRAME_GENERATION_BACKEND.set(
                         "wisteria:ngx".equals(stored)
                                 ? "wisteria:ngx"
@@ -923,31 +953,18 @@ public class SuperResolutionConfig {
 
     public static void setFrameGenerationProvider(String value) {
         FRAME_GENERATION_PROVIDER.set(value);
+        if (FrameGeneration.mode().getGroup() == null) {
+            FrameGeneration.disableFrameGeneration();
+        }
     }
 
     public static String getFrameGenerationBackend() {
-        String stored = FRAME_GENERATION_BACKEND.get();
-        if (!FrameGenerationDescriptions.AUTO_ID.equals(stored)) {
-            return stored;
-        }
-
-        // Preserve configurations written before provider selection was split into an
-        // algorithm group and a concrete backend preference.
-        String legacyProvider = FRAME_GENERATION_PROVIDER.get();
-        String migrated = switch (legacyProvider) {
-            case "superresolution:streamline", "wisteria:streamline" -> "wisteria:streamline";
-            case "wisteria:ngx" -> "wisteria:ngx";
-            default -> stored;
-        };
-        if (!migrated.equals(stored)) {
-            FRAME_GENERATION_BACKEND.set(migrated);
-        }
-        return migrated;
+        return FRAME_GENERATION_BACKEND.get();
     }
 
     public static void setFrameGenerationBackend(String value) {
         FRAME_GENERATION_BACKEND.set(
-                value == null || value.isBlank() ? FrameGenerationDescriptions.AUTO_ID : value
+                value == null || value.isBlank() ? FrameGenerationDescriptions.BACKEND_AUTO_ID : value
         );
     }
 }

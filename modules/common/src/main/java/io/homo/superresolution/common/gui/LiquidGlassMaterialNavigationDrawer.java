@@ -51,16 +51,19 @@ public class LiquidGlassMaterialNavigationDrawer extends MaterialNavigationDrawe
     @Override
     protected void renderBackground(RenderContext ctx, Rectangle bounds) {
         boolean dark = scheme().theme() == MaterialTheme.Dark;
-        LiquidGlassStyle.draw(
-                ctx,
-                bounds.x,
-                bounds.y,
-                bounds.width,
-                bounds.height,
+        ctx.roundedRectLiquidGlass(
+                bounds.x, bounds.y, bounds.width, bounds.height,
                 16f,
-                dark ? DARK_PARAMETERS : LIGHT_PARAMETERS,
-                dark ? Color.rgba(28, 27, 32, Math.round(255f * 0.45f))
-                        : Color.rgba(255, 255, 255, Math.round(255f * 0.35f))
+                new LiquidGlassParameters(
+                        45f,
+                        0.8f,
+                        0.8f,
+                        75f,
+                        0.46f,
+                        5f
+                ),
+                LiquidGlassColorControls.DEFAULT,
+                LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.45f), 0f)
         );
         drawSelectionBackground(ctx, bounds);
     }
@@ -97,7 +100,7 @@ public class LiquidGlassMaterialNavigationDrawer extends MaterialNavigationDrawe
                 lerp(selectionStartBounds.height, target.height, progress)
         );
         Color tint = scheme().secondaryContainer().copy()
-                .alpha(Math.round(255f * (scheme().theme() == MaterialTheme.Dark ? 0.35f : 0.65f)));
+                .alpha((scheme().theme() == MaterialTheme.Dark ? 0.35f : 0.65f));
         ctx.roundedRectLiquidGlass(
                 drawerBounds.x + selectionBounds.x,
                 drawerBounds.y + selectionBounds.y,

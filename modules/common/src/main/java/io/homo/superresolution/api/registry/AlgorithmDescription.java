@@ -22,10 +22,14 @@ import io.homo.superresolution.api.AbstractAlgorithm;
 import io.homo.superresolution.api.QualityPreset;
 import io.homo.superresolution.api.utils.Requirement;
 import io.homo.superresolution.common.SuperResolution;
+import io.homo.superresolution.common.upscale.AlgorithmManager;
+import io.homo.superresolution.srapi.SRRenderApiType;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 public class AlgorithmDescription<T extends AbstractAlgorithm> {
     public final String briefName;
@@ -36,11 +40,14 @@ public class AlgorithmDescription<T extends AbstractAlgorithm> {
     public final boolean supportJitter;
     public final List<QualityPreset> qualityPresets;
     public final boolean customUpscaleRatio;
+    private final List<GraphicsPath> graphicsPaths;
     protected final Class<T> clazz;
+    private final Supplier<? extends T> factory;
     private final String uuid = UUID.randomUUID().toString();
 
     private AlgorithmDescription(Builder<T> builder) {
         this.clazz = builder.clazz;
+        this.factory = builder.factory;
         this.briefName = builder.briefName;
         this.codeName = builder.codeName;
         this.displayName = builder.displayName;
@@ -49,6 +56,9 @@ public class AlgorithmDescription<T extends AbstractAlgorithm> {
         this.supportJitter = builder.supportJitter;
         this.qualityPresets = List.copyOf(builder.qualityPresets);
         this.customUpscaleRatio = builder.customUpscaleRatio;
+        this.graphicsPaths = builder.graphicsPaths.isEmpty()
+                ? List.of(new GraphicsPath(SRRenderApiType.OPENGL, SRRenderApiType.OPENGL))
+                : List.copyOf(builder.graphicsPaths);
     }
 
     public static <T extends AbstractAlgorithm> Builder<T> builder(Class<T> clazz) {
@@ -61,6 +71,30 @@ public class AlgorithmDescription<T extends AbstractAlgorithm> {
 
     public Requirement getRequirement() {
         return requirement;
+    }
+
+    public List<GraphicsPath> getGraphicsPaths() {
+        return graphicsPaths;
+    }
+
+    public Requirement.Result checkRequirements() {
+        return checkRequirements(AlgorithmManager.getInputApi());
+    }
+
+    public Requirement.Result checkRequirements(SRRenderApiType inputApi) {
+        for (GraphicsPath path : graphicsPaths) {
+            if (path.inputApi() == inputApi) {
+                return requirement.checkForGraphicsPath(path.inputApi(), path.executionApi());
+            }
+        }
+        return Requirement.Result.unsupportedGraphicsPath();
+    }
+
+    public record GraphicsPath(SRRenderApiType inputApi, SRRenderApiType executionApi) {
+        public GraphicsPath {
+            Objects.requireNonNull(inputApi, "inputApi");
+            Objects.requireNonNull(executionApi, "executionApi");
+        }
     }
 
     public String getBriefName() {
@@ -92,6 +126,7 @@ public class AlgorithmDescription<T extends AbstractAlgorithm> {
     }
 
     public T createNewInstance() {
+        if (factory != null) return factory.get();
         try {
             return this.clazz.getDeclaredConstructor().newInstance();
         } catch (Exception e) {
@@ -116,6 +151,7 @@ public class AlgorithmDescription<T extends AbstractAlgorithm> {
 
     public static class Builder<T extends AbstractAlgorithm> {
         private final Class<T> clazz;
+        private Supplier<? extends T> factory;
         private String briefName;
         private String codeName;
         private String displayName;
@@ -124,6 +160,7 @@ public class AlgorithmDescription<T extends AbstractAlgorithm> {
         private boolean supportJitter = false;
         private List<QualityPreset> qualityPresets = List.of();
         private boolean customUpscaleRatio = true;
+        private final List<GraphicsPath> graphicsPaths = new ArrayList<>();
 
         private Builder(Class<T> clazz) {
             this.clazz = clazz;
@@ -131,6 +168,11 @@ public class AlgorithmDescription<T extends AbstractAlgorithm> {
 
         public Builder<T> briefName(String briefName) {
             this.briefName = briefName;
+            return this;
+        }
+
+        public Builder<T> factory(Supplier<? extends T> factory) {
+            this.factory = Objects.requireNonNull(factory);
             return this;
         }
 
@@ -146,6 +188,11 @@ public class AlgorithmDescription<T extends AbstractAlgorithm> {
 
         public Builder<T> requirement(Requirement requirement) {
             this.requirement = requirement;
+            return this;
+        }
+
+        public Builder<T> graphicsPath(SRRenderApiType inputApi, SRRenderApiType executionApi) {
+            graphicsPaths.add(new GraphicsPath(inputApi, executionApi));
             return this;
         }
 

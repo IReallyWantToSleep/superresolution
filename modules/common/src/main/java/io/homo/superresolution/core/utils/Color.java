@@ -76,6 +76,10 @@ public class Color {
         return new Color(new int[]{r, g, b, a});
     }
 
+    public static Color rgba(int r, int g, int b, float a) {
+        return new Color(new int[]{r, g, b, Math.round(255f * a)});
+    }
+
     public static Color rgb(float r, float g, float b) {
         return rgb(
                 (int) (r * 255),
@@ -166,6 +170,29 @@ public class Color {
 
     public Color alpha(int v) {
         color[3] = v;
+        return this;
+
+    }
+
+    public Color red(float v) {
+        color[0] = Math.round(v * 255f);
+        return this;
+    }
+
+    public Color green(float v) {
+        color[1] = Math.round(v * 255f);
+        return this;
+
+    }
+
+    public Color blue(float v) {
+        color[2] = Math.round(v * 255f);
+        return this;
+
+    }
+
+    public Color alpha(float v) {
+        color[3] = Math.round(v * 255f);
         return this;
 
     }

@@ -57,11 +57,6 @@ import java.util.Objects;
  * algorithm group ({@code frame_generation/provider}) and optional concrete backend
  * preference ({@code frame_generation/backend}).
  * <p>
- * The FG group and concrete backend preference are latched at startup — together with the
- * LL group configuration they decide whether Streamline is initialized (see
- * {@code PresentationBackendManager.shouldInitializeStreamline}) — so changing either takes
- * effect after a restart. Runtime availability and low-latency bindings are still
- * re-negotiated as needed.
  */
 public final class FrameGeneration {
     private static final Map<String, FrameGenerationProvider> providers = new LinkedHashMap<>();
@@ -88,7 +83,7 @@ public final class FrameGeneration {
         startupStreamlineRequested = PresentationBackendManager.shouldInitializeStreamline();
         startupPreferredFgBackendId = SuperResolutionConfig.getFrameGenerationBackend();
         for (FrameGenerationDescription description : FrameGenerationRegistry.getDescriptions().values()) {
-            if (description.isAutomatic() || !FrameGenerationRegistry.isSupported(description)) {
+            if (description.isAlgorithmEntry() || !FrameGenerationRegistry.isSupported(description)) {
                 continue;
             }
             FrameGenerationProvider provider = description.createProvider();
@@ -383,17 +378,13 @@ public final class FrameGeneration {
         return modes.toArray(FrameGenerationMode[]::new);
     }
 
-    /**
-     * The configured entry, falling back to the automatic one when the id is unknown.
-     * The returned description may be an algorithm group representative (automatic with a
-     * group) rather than a concrete backend.
-     */
+    /** 未知算法 ID 回落 OFF；组入口不代表具体 backend。 */
     public static FrameGenerationDescription mode() {
         FrameGenerationDescription description =
                 FrameGenerationRegistry.getDescriptionById(SuperResolutionConfig.getFrameGenerationProvider());
         return description != null
                 ? description
-                : FrameGenerationRegistry.getDescriptionById(FrameGenerationDescriptions.AUTO_ID);
+                : FrameGenerationRegistry.getDescriptionById(FrameGenerationDescriptions.OFF_ID);
     }
 
     /**
@@ -458,17 +449,14 @@ public final class FrameGeneration {
      * (a few map iterations); callers that hit it repeatedly per frame should cache locally.
      */
     private static synchronized BackendNegotiator.Resolution activeResolution() {
-        String fgGroupId = configuredFgGroupId();
-        BackendNegotiator.Resolution resolution = fgGroupId == null || fgGroupId.isEmpty()
-                ? BackendNegotiator.Resolution.EMPTY
-                : BackendNegotiator.resolve(
-                        fgGroupId,
-                        LowLatency.configuredGroupId(),
-                        startupPreferredFgBackendId != null
-                                ? startupPreferredFgBackendId
-                                : SuperResolutionConfig.getFrameGenerationBackend(),
-                        FrameGeneration::providerForNegotiation
-                );
+        BackendNegotiator.Resolution resolution = BackendNegotiator.resolve(
+                configuredFgGroupId(),
+                LowLatency.configuredGroupId(),
+                startupPreferredFgBackendId != null
+                        ? startupPreferredFgBackendId
+                        : SuperResolutionConfig.getFrameGenerationBackend(),
+                FrameGeneration::providerForNegotiation
+        );
         logResolution(resolution);
         logRestartRequirement();
         return resolution;
@@ -562,21 +550,20 @@ public final class FrameGeneration {
             return null;
         }
         String preferredBackendId = SuperResolutionConfig.getFrameGenerationBackend();
-        boolean autoGroup = BackendNegotiator.AUTO_FG_GROUP.equals(fgGroupId);
         boolean preferredAuto = preferredBackendId == null
                 || preferredBackendId.isBlank()
-                || BackendNegotiator.AUTO_FG_GROUP.equals(preferredBackendId);
+                || FrameGenerationDescriptions.BACKEND_AUTO_ID.equals(preferredBackendId);
         List<FrameGenerationDescription> candidates = new ArrayList<>();
         for (FrameGenerationDescription description
                 : FrameGenerationRegistry.getDescriptions().values()) {
-            if (description.isAutomatic()) {
+            if (description.isAlgorithmEntry()) {
                 continue;
             }
             if (!preferredAuto && !description.getId().equals(preferredBackendId)) {
                 continue;
             }
             BackendGroup group = description.getGroup();
-            if (!autoGroup && (group == null || !fgGroupId.equals(group.getId()))) {
+            if (group == null || !fgGroupId.equals(group.getId())) {
                 continue;
             }
             if (!FrameGenerationRegistry.isSupported(description)) {
@@ -588,21 +575,11 @@ public final class FrameGeneration {
         return candidates.isEmpty() ? null : candidates.get(0);
     }
 
-    /**
-     * Derives the FG group id passed to the negotiator from the configured entry. Automatic
-     * with no group means "any group"; automatic with a group means "this group only";
-     * a concrete backend selection restricts to that backend's group.
-     */
+    /** OFF 没有算法组，其余入口仅在选定组内协商。 */
     private static @Nullable String configuredFgGroupId() {
         FrameGenerationDescription description = mode();
-        if (description == null) {
-            return null;
-        }
-        BackendGroup group = description.getGroup();
-        if (description.isAutomatic()) {
-            return group != null ? group.getId() : BackendNegotiator.AUTO_FG_GROUP;
-        }
-        return group != null ? group.getId() : null;
+        BackendGroup group = description == null ? null : description.getGroup();
+        return group == null ? null : group.getId();
     }
 
     /**
@@ -611,9 +588,23 @@ public final class FrameGeneration {
      * {@link BackendNegotiator#resolve} calls per frame, which is what the predicates
      * used to achieve by short-circuiting before they reached the negotiator.
      */
+    /**
+     * Whether presentation should capture the HUD-less color, depth and motion vectors. Only frame
+     * generation reads them, and each is a full-screen GPU copy every frame.
+     */
+    public static boolean needsCapturedInputs() {
+        return frameGenerationConfigured();
+    }
+
+    /** Whether frame generation is configured on and its presentation requirements are met. */
+    public static boolean isFrameGenerationConfigured() {
+        return frameGenerationConfigured();
+    }
+
     private static boolean frameGenerationConfigured() {
         FrameGenerationMode configured = SuperResolutionConfig.getFrameGenerationMode();
-        return configured != null
+        return configuredFgGroupId() != null
+                && configured != null
                 && configured != FrameGenerationMode.OFF
                 && presentationDependenciesSatisfied()
                 && isShaderEnvironmentCompatible();

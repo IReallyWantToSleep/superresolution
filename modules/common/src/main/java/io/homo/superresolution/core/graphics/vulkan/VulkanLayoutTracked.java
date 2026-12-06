@@ -18,7 +18,33 @@
 
 package io.homo.superresolution.core.graphics.vulkan;
 
+import io.homo.superresolution.core.graphics.impl.texture.ITexture;
+import io.homo.superresolution.core.graphics.impl.texture.ITextureView;
+
+import static org.lwjgl.vulkan.VK10.VK_IMAGE_LAYOUT_GENERAL;
+
 interface VulkanLayoutTracked {
+    default boolean usesGeneralLayout() {
+        return false;
+    }
+
+    default boolean isFixedLayout() {
+        return false;
+    }
+
+    static int layoutFor(ITexture texture, int preferred) {
+        ITexture tracked = texture instanceof ITextureView view ? view.getParent() : texture;
+        if (tracked instanceof VulkanLayoutTracked state) {
+            if (state.isFixedLayout()) {
+                return state.getCurrentLayout();
+            }
+            if (state.usesGeneralLayout()) {
+                return VK_IMAGE_LAYOUT_GENERAL;
+            }
+        }
+        return preferred;
+    }
+
     int getCurrentLayout();
 
     void setCurrentLayout(int layout);

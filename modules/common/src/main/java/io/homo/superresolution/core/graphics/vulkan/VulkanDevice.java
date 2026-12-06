@@ -19,6 +19,7 @@
 package io.homo.superresolution.core.graphics.vulkan;
 
 import io.homo.superresolution.common.config.SuperResolutionConfig;
+import io.homo.superresolution.common.debug.VulkanHangBisect;
 import io.homo.superresolution.core.graphics.impl.buffer.BufferDescription;
 import io.homo.superresolution.core.graphics.impl.buffer.IBuffer;
 import io.homo.superresolution.core.graphics.impl.command.CommandPoolFlags;
@@ -50,10 +51,14 @@ import org.lwjgl.vulkan.VkInstance;
 import org.lwjgl.vulkan.VkLatencySubmissionPresentIdNV;
 import org.lwjgl.vulkan.VkPhysicalDevice;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties;
+import org.lwjgl.vulkan.VkQueue;
 import org.lwjgl.vulkan.VkSubmitInfo;
+import org.lwjgl.vulkan.VkTimelineSemaphoreSubmitInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.IntBuffer;
+import java.nio.LongBuffer;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -61,7 +66,9 @@ import java.util.function.Consumer;
 
 import static io.homo.superresolution.core.graphics.vulkan.VulkanUtils.VK_CHECK;
 import static org.lwjgl.vulkan.NVLowLatency2.VK_STRUCTURE_TYPE_LATENCY_SUBMISSION_PRESENT_ID_NV;
+import static org.lwjgl.vulkan.VK10.VK_NULL_HANDLE;
 import static org.lwjgl.vulkan.VK10.VK_STRUCTURE_TYPE_SUBMIT_INFO;
+import static org.lwjgl.vulkan.VK12.VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
 import static org.lwjgl.vulkan.VK10.vkQueueSubmit;
 import static org.lwjgl.vulkan.VK10.vkGetPhysicalDeviceProperties;
 
@@ -70,7 +77,7 @@ public class VulkanDevice implements IDevice {
     private final VkInstance instance;
     private final VkPhysicalDevice physicalDevice;
     private final VkDevice device;
-    private final VulkanQueue mainQueue;
+    private VulkanQueue mainQueue;
     private final VulkanQueue frameGenerationQueue;
     private final VulkanQueue presentQueue;
     private final VulkanCommandPool defaultCommandPool;
@@ -117,6 +124,20 @@ public class VulkanDevice implements IDevice {
             VkInstance instance,
             VkPhysicalDevice physicalDevice,
             VkDevice device,
+            VkQueue graphicsQueue,
+            int graphicsQueueFamilyIndex,
+            boolean ownsVkDevice
+    ) {
+        this(instance, physicalDevice, device, graphicsQueueFamilyIndex, ownsVkDevice);
+        if (graphicsQueue != null) {
+            this.mainQueue.adoptQueue(graphicsQueue);
+        }
+    }
+
+    public VulkanDevice(
+            VkInstance instance,
+            VkPhysicalDevice physicalDevice,
+            VkDevice device,
             int graphicsQueueFamilyIndex,
             boolean ownsVkDevice,
             boolean createFrameGenerationQueue,
@@ -144,6 +165,23 @@ public class VulkanDevice implements IDevice {
             boolean createPresentQueue,
             VulkanAsyncDispatchCapabilities requestedAsyncDispatchCapabilities
     ) {
+        this(instance, physicalDevice, device, graphicsQueueFamilyIndex, ownsVkDevice,
+                createFrameGenerationQueue, 1, createPresentQueue, 2, requestedAsyncDispatchCapabilities, false);
+    }
+
+    private VulkanDevice(
+            VkInstance instance,
+            VkPhysicalDevice physicalDevice,
+            VkDevice device,
+            int graphicsQueueFamilyIndex,
+            boolean ownsVkDevice,
+            boolean createFrameGenerationQueue,
+            int frameGenerationQueueIndex,
+            boolean createPresentQueue,
+            int presentQueueIndex,
+            VulkanAsyncDispatchCapabilities requestedAsyncDispatchCapabilities,
+            boolean deferInitialization
+    ) {
         this.instance = instance;
         this.physicalDevice = physicalDevice;
         this.device = device;
@@ -163,7 +201,7 @@ public class VulkanDevice implements IDevice {
                 ? new VulkanQueue(
                         this,
                         graphicsQueueFamilyIndex,
-                        1,
+                        frameGenerationQueueIndex,
                         VulkanQueueRole.FRAME_GENERATION
                 )
                 : null;
@@ -171,7 +209,7 @@ public class VulkanDevice implements IDevice {
                 ? new VulkanQueue(
                         this,
                         graphicsQueueFamilyIndex,
-                        2,
+                        presentQueueIndex,
                         VulkanQueueRole.PRESENT
                 )
                 : null;
@@ -191,10 +229,12 @@ public class VulkanDevice implements IDevice {
                 );
         this.commandDecoder = new VulkanCommandDecoder(this);
         this.validatedCommandDecoder = new ValidatedCommandDecoder(commandDecoder);
-        this.memoryAllocator = new VulkanMemoryAllocator(this);
-        defaultCommandPool.init();
-        if (frameGenerationCommandPool != null) {
-            frameGenerationCommandPool.init();
+        this.memoryAllocator = new VulkanMemoryAllocator(this, !deferInitialization);
+        if (!deferInitialization) {
+            defaultCommandPool.init();
+            if (frameGenerationCommandPool != null) {
+                frameGenerationCommandPool.init();
+            }
         }
         VulkanAsyncDispatchCapabilities capabilities = requestedAsyncDispatchCapabilities;
         VulkanSubmissionTimeline submissionTimeline = null;
@@ -218,6 +258,48 @@ public class VulkanDevice implements IDevice {
         }
         this.presentSubmitTimeline = submissionTimeline;
         this.asyncDispatchCapabilities = capabilities;
+    }
+
+    public static VulkanDevice borrowed(
+            VkInstance instance,
+            VkPhysicalDevice physicalDevice,
+            VkDevice device,
+            VkQueue graphicsQueue,
+            int graphicsQueueFamilyIndex
+    ) {
+        // Minecraft created the device, so SR's frame generation and present queues exist only
+        // if SR reserved them while Minecraft created it (BorrowedDeviceSetup).
+        BorrowedDeviceSetup.QueueReservation queues = BorrowedDeviceSetup.queuesFor(graphicsQueueFamilyIndex);
+        boolean frameGenerationQueue = queues != null && queues.hasFrameGenerationQueue();
+        boolean presentQueue = frameGenerationQueue && queues.hasPresentQueue();
+        // Minecraft's device always enables timelineSemaphore: its own submissions use it.
+        boolean timelineSemaphore = device.getCapabilities().vkWaitSemaphores != VK_NULL_HANDLE;
+        VulkanAsyncDispatchCapabilities capabilities = queues == null
+                ? VulkanAsyncDispatchCapabilities.evaluate("", false, graphicsQueueFamilyIndex,
+                        1, false, false, false, false)
+                : VulkanAsyncDispatchCapabilities.evaluate(queues.providerId(), true, graphicsQueueFamilyIndex,
+                        queues.availableQueueCount(), timelineSemaphore, timelineSemaphore,
+                        frameGenerationQueue, presentQueue);
+        VulkanDevice wrapper = new VulkanDevice(
+                instance, physicalDevice, device, graphicsQueueFamilyIndex, false,
+                frameGenerationQueue, frameGenerationQueue ? queues.frameGenerationQueueIndex() : -1,
+                presentQueue, presentQueue ? queues.presentQueueIndex() : -1,
+                capabilities, true);
+        if (graphicsQueue != null) {
+            wrapper.mainQueue.adoptQueue(graphicsQueue);
+        }
+        return wrapper;
+    }
+
+    public void initializeBorrowedResources() {
+        if (ownsVkDevice) {
+            throw new IllegalStateException("Only borrowed Vulkan wrappers support deferred initialization");
+        }
+        memoryAllocator.initialize();
+        defaultCommandPool.init();
+        if (frameGenerationCommandPool != null) {
+            frameGenerationCommandPool.init();
+        }
     }
 
     @Override
@@ -339,6 +421,10 @@ public class VulkanDevice implements IDevice {
         return validatedCommandDecoder;
     }
 
+    public void blitColor(VulkanCommandBuffer commands, ITexture source, ITexture target, int left, int top) {
+        commandDecoder.blitColor(commands, source, target, left, top);
+    }
+
     @Override
     public void submitCommandBuffer(ICommandBuffer commandBuffer) {
         VulkanCommandBuffer vkCommandBuffer = (VulkanCommandBuffer) commandBuffer;
@@ -409,6 +495,25 @@ public class VulkanDevice implements IDevice {
             int[] waitDstStageMask,
             long[] signalSemaphores
     ) {
+        return submitCommandBuffer(queue, commandBuffer, waitSemaphores, waitDstStageMask, signalSemaphores,
+                VK_NULL_HANDLE, 0L, 0);
+    }
+
+    /**
+     * Submits with the binary semaphore waits and signals, plus an optional wait for a timeline
+     * semaphore to reach {@code timelineWaitValue}. No timeline wait when the semaphore is
+     * {@code VK_NULL_HANDLE}.
+     */
+    public long submitCommandBuffer(
+            VulkanQueue queue,
+            VulkanCommandBuffer commandBuffer,
+            long[] waitSemaphores,
+            int[] waitDstStageMask,
+            long[] signalSemaphores,
+            long timelineWaitSemaphore,
+            long timelineWaitValue,
+            int timelineWaitStage
+    ) {
         validateQueueSubmission(queue, commandBuffer);
         if ((waitSemaphores == null) != (waitDstStageMask == null)) {
             throw new IllegalArgumentException(
@@ -427,10 +532,30 @@ public class VulkanDevice implements IDevice {
                         .sType(VK_STRUCTURE_TYPE_SUBMIT_INFO)
                         .pCommandBuffers(stack.pointers(commandBuffer.getNativeCommandBuffer().address()));
 
-                if (waitSemaphores != null && waitSemaphores.length > 0) {
-                    submitInfo.waitSemaphoreCount(waitSemaphores.length);
-                    submitInfo.pWaitSemaphores(stack.longs(waitSemaphores));
-                    submitInfo.pWaitDstStageMask(stack.ints(waitDstStageMask));
+                int binaryWaitCount = waitSemaphores == null ? 0 : waitSemaphores.length;
+                boolean timelineWait = timelineWaitSemaphore != VK_NULL_HANDLE;
+                int waitCount = binaryWaitCount + (timelineWait ? 1 : 0);
+                if (waitCount > 0) {
+                    LongBuffer waits = stack.mallocLong(waitCount);
+                    IntBuffer stages = stack.mallocInt(waitCount);
+                    for (int index = 0; index < binaryWaitCount; index++) {
+                        waits.put(index, waitSemaphores[index]);
+                        stages.put(index, waitDstStageMask[index]);
+                    }
+                    if (timelineWait) {
+                        waits.put(binaryWaitCount, timelineWaitSemaphore);
+                        stages.put(binaryWaitCount, timelineWaitStage);
+                        // One value per wait; binary semaphores ignore theirs.
+                        LongBuffer values = stack.callocLong(waitCount);
+                        values.put(binaryWaitCount, timelineWaitValue);
+                        submitInfo.pNext(VkTimelineSemaphoreSubmitInfo.calloc(stack)
+                                .sType(VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO)
+                                .pWaitSemaphoreValues(values)
+                                .address());
+                    }
+                    submitInfo.waitSemaphoreCount(waitCount);
+                    submitInfo.pWaitSemaphores(waits);
+                    submitInfo.pWaitDstStageMask(stages);
                 }
                 if (signalSemaphores != null && signalSemaphores.length > 0) {
                     submitInfo.pSignalSemaphores(stack.longs(signalSemaphores));
@@ -727,12 +852,13 @@ public class VulkanDevice implements IDevice {
     }
 
     /**
-     * GPU timing for Vulkan-side work, or {@code null} when detailed profiling is off or
-     * the driver cannot write timestamps on this queue. Created lazily so a normal session
-     * never allocates the query pool.
+     * GPU timing for Vulkan-side work, or {@code null} when neither detailed profiling nor the
+     * frame-rate log is on, or the driver cannot write timestamps on this queue. Created lazily
+     * so a normal session never allocates the query pool.
      */
     public synchronized VulkanTimestampProfiler timestampProfiler() {
-        if (!SuperResolutionConfig.isEnableDetailedProfiling()) {
+        if (!SuperResolutionConfig.isEnableDetailedProfiling()
+                && !(SuperResolutionConfig.isLogFrameRate() && VulkanHangBisect.GPU_TIMERS)) {
             return null;
         }
         if (!timestampProfilerResolved) {
@@ -814,7 +940,7 @@ public class VulkanDevice implements IDevice {
         if (queue == null || commandBuffer == null) {
             throw new IllegalArgumentException("queue and commandBuffer cannot be null");
         }
-        if (queue != mainQueue && queue != frameGenerationQueue) {
+        if (queue != mainQueue && queue != frameGenerationQueue && queue != presentQueue) {
             throw new IllegalArgumentException("queue is not owned by this Vulkan device");
         }
         if (!(commandBuffer.ownerPool() instanceof VulkanCommandPool ownerPool)

@@ -225,7 +225,7 @@ public class ColorSelectOptionEntry extends AbstractOptionEntry<Color, ColorSele
                 redSlider.value().intValue(),
                 greenSlider.value().intValue(),
                 blueSlider.value().intValue(),
-                255
+                1f
         );
     }
 

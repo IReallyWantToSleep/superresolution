@@ -170,10 +170,10 @@ public class MaterialLinearProgressIndicator extends MaterialWidget<MaterialLine
         }
 
         Color activeColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                ? scheme().onSurface().copy().alpha(0.38f)
                 : scheme().primary();
         Color trackColor = isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.12f))
+                ? scheme().onSurface().copy().alpha(0.12f)
                 : scheme().secondaryContainer();
 
         float effectiveGap = TRACK_GAP + thickness / 2f;

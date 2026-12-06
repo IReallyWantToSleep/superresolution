@@ -245,9 +245,19 @@ public class ConfigPageContext {
     }
 
     public OptionRequirement frameGenerationOptionDisplayRequirement(FrameGenerationDescription description) {
-        return () -> FrameGeneration.isFrameGenerationEnabled()
-                && (SuperResolutionConfig.getFrameGenerationProvider().equals(description.getId())
-                || FrameGeneration.activeId().equals(description.getId()));
+        return () -> {
+            FrameGenerationDescription selected = FrameGeneration.mode();
+            String backendId = FrameGeneration.activeId();
+            if (backendId.isEmpty() && selected.getGroup() != null) {
+                backendId = FrameGenerationRegistry.getDescriptions().values().stream()
+                        .filter(candidate -> !candidate.isAlgorithmEntry()
+                                && selected.getGroup().equals(candidate.getGroup()))
+                        .max(Comparator.comparingInt(FrameGenerationDescription::getPriority))
+                        .map(FrameGenerationDescription::getId)
+                        .orElse("");
+            }
+            return selected.getId().equals(description.getId()) || backendId.equals(description.getId());
+        };
     }
 
     public OptionRequirement getLowLatencyGroupItemRequirement(BackendGroup group) {
@@ -277,15 +287,13 @@ public class ConfigPageContext {
                 && SuperResolutionConfig.getNVIDIAReflexMode() != NVIDIAReflexMode.OFF;
     }
 
-    /**
-     * Frame generation entries shown to the user: the automatic entry plus one entry per
-     * algorithm group. Concrete backends registered inside a group stay hidden.
-     */
     public List<FrameGenerationDescription> frameGenerationProviderEntries() {
         List<FrameGenerationDescription> entries = new ArrayList<>();
         for (FrameGenerationDescription description : FrameGenerationRegistry.getDescriptions().values()) {
-            if (description.isAutomatic()
-                    && (description.getGroup() == null || frameGenerationGroupHasUsableBackend(description.getGroup()))) {
+            if (description.isAlgorithmEntry()
+                    && (description.getGroup() == null
+                    || description.equals(FrameGeneration.mode())
+                    || frameGenerationGroupHasUsableBackend(description.getGroup()))) {
                 entries.add(description);
             }
         }
@@ -297,7 +305,6 @@ public class ConfigPageContext {
             return OptionRequirement.all();
         }
         BackendGroup group = description.getGroup();
-        // The "any group" entry is always selectable; it resolves to whatever came up.
         if (group == null) {
             return OptionRequirement.all();
         }
@@ -306,7 +313,7 @@ public class ConfigPageContext {
 
     public boolean frameGenerationGroupHasUsableBackend(BackendGroup group) {
         for (FrameGenerationDescription description : FrameGenerationRegistry.getDescriptions().values()) {
-            if (!description.isAutomatic()
+            if (!description.isAlgorithmEntry()
                     && group.equals(description.getGroup())
                     && description.getRequirement().check().support()) {
                 return true;
@@ -318,7 +325,7 @@ public class ConfigPageContext {
     public boolean hasAvailableFrameGenerationBackend() {
         FrameGeneration.mode();
         return FrameGenerationRegistry.getDescriptions().values().stream()
-                .anyMatch(description -> !description.isAutomatic()
+                .anyMatch(description -> !description.isAlgorithmEntry()
                         && FrameGenerationRegistry.isSupported(description));
     }
 

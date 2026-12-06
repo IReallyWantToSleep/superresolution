@@ -20,6 +20,7 @@ package io.homo.superresolution.common.presentation.vulkan;
 
 import io.homo.superresolution.api.registry.framegeneration.*;
 import io.homo.superresolution.common.SuperResolution;
+import io.homo.superresolution.common.debug.GpuHangWatchdog;
 import io.homo.superresolution.common.framegeneration.FrameGeneration;
 import io.homo.superresolution.common.perf.FramePacingTrace;
 import io.homo.superresolution.common.perf.PerformanceTracker;
@@ -371,8 +372,18 @@ final class FrameGenerationWorker {
                         signals[cursor++] = handoffs[handoffs.length - 1];
                         System.arraycopy(captureSignals, 0, signals, cursor, captureSignals.length);
                     }
-                    lastFence = submitProviderWork(buffers.get(index), waits, stages, signals);
+                    // The provider's work reads the captured inputs. On Minecraft's Vulkan
+                    // backend they are written by Minecraft's submission, so the first
+                    // submission waits for its timeline value on the GPU, as the OpenGL path
+                    // waits for the inputs' ready semaphores.
+                    long captureTimeline = index == 0 ? work.frameResources().captureTimelineSemaphore() : 0L;
+                    long captureValue = index == 0 ? work.frameResources().captureTimelineValue() : 0L;
+                    lastFence = submitProviderWork(buffers.get(index), waits, stages, signals,
+                            captureTimeline, captureValue);
                     submittedCount++;
+                    GpuHangWatchdog.record(GpuHangWatchdog.Queue.FRAME_GENERATION,
+                            index == 0 ? "submit (waits value)" : "submit", work.frameResources().logicalFrameIndex(),
+                            captureValue);
                     FrameGenerationDispatchCompletion completion = GpuReadyFences.completion(buffers.get(index));
                     if (outputSignals != 0) {
                         completions[index] = completion;
@@ -408,9 +419,11 @@ final class FrameGenerationWorker {
     }
 
     private long submitProviderWork(
-            VulkanCommandBuffer buffer, long[] waits, int[] stages, long[] signals
+            VulkanCommandBuffer buffer, long[] waits, int[] stages, long[] signals,
+            long timelineSemaphore, long timelineValue
     ) {
-        return device.submitCommandBuffer(device.requireFgQueue(), buffer, waits, stages, signals);
+        return device.submitCommandBuffer(device.requireFgQueue(), buffer, waits, stages, signals,
+                timelineSemaphore, timelineValue, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
     }
 
     private PresentImageBatch buildPresentImageBatch(
@@ -508,6 +521,8 @@ final class FrameGenerationWorker {
             batch.output().release();
         }
         batch.gpuReadyFences().release();
+        GpuHangWatchdog.record(GpuHangWatchdog.Queue.FRAME_GENERATION, "batch released",
+                batch.frameResources().logicalFrameIndex(), 0L);
     }
 
     private long acquireSemaphore() {

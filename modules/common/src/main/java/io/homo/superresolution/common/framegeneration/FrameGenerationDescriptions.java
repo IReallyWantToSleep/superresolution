@@ -25,10 +25,10 @@ import io.homo.superresolution.api.registry.framegeneration.FrameGenerationDescr
 import io.homo.superresolution.api.registry.framegeneration.FrameGenerationGroups;
 import io.homo.superresolution.api.registry.framegeneration.FrameGenerationRegistry;
 import io.homo.superresolution.common.config.SuperResolutionConfig;
-import io.homo.superresolution.common.lowlatency.nv.NVIDIAReflexMode;
 
 public final class FrameGenerationDescriptions {
-    public static final String AUTO_ID = "superresolution:auto";
+    public static final String OFF_ID = "superresolution:off";
+    public static final String BACKEND_AUTO_ID = "superresolution:auto";
     private static final String WISTERIA_STREAMLINE_ID = "wisteria:streamline";
     private static final String WISTERIA_NGX_ID = "wisteria:ngx";
 
@@ -37,31 +37,15 @@ public final class FrameGenerationDescriptions {
     private FrameGenerationDescriptions() {
     }
 
-    /**
-     * Whether the current configuration might resolve to a Streamline-backed FG backend,
-     * which decides at startup whether Super Resolution loads the Streamline interposer.
-     * <p>
-     * Streamline is only preloaded when all of these hold: (a) the FG algorithm is auto or
-     * the DLSS FG group, (b) a Streamline distributor (Wisteria) has been registered via
-     * {@link StreamlineDistribution}, and (c) startup-time Reflex is configured on
-     * ({@code low_latency/mode = superresolution:nv_reflex} and NVIDIA Reflex mode ≠ OFF).
-     * Runtime backend selection is otherwise the negotiator's job.
-     */
     public static boolean mayUseStreamline(String providerId) {
-        if (!AUTO_ID.equals(providerId) && !FrameGenerationGroups.DLSS_FG.getId().equals(providerId)) {
+        if (!FrameGenerationGroups.DLSS_FG.getId().equals(providerId)) {
             return false;
         }
         String preferredBackend = SuperResolutionConfig.getFrameGenerationBackend();
-        if (!AUTO_ID.equals(preferredBackend) && !WISTERIA_STREAMLINE_ID.equals(preferredBackend)) {
+        if (!BACKEND_AUTO_ID.equals(preferredBackend) && !WISTERIA_STREAMLINE_ID.equals(preferredBackend)) {
             return false;
         }
-        if (!StreamlineDistribution.isProvided()) {
-            return false;
-        }
-        if (!"superresolution:nv_reflex".equals(SuperResolutionConfig.getLowLatencyMode())) {
-            return false;
-        }
-        return SuperResolutionConfig.getNVIDIAReflexMode() != NVIDIAReflexMode.OFF;
+        return StreamlineDistribution.isProvided();
     }
 
     /**
@@ -77,9 +61,9 @@ public final class FrameGenerationDescriptions {
 
         FrameGenerationRegistry.register(
                 FrameGenerationDescription.builder()
-                        .id(AUTO_ID)
-                        .displayName(net.minecraft.network.chat.Component.translatable("superresolution.algorithm.frame_generation.auto"))
-                        .automatic()
+                        .id(OFF_ID)
+                        .displayName(net.minecraft.network.chat.Component.translatable("superresolution.algorithm.frame_generation.off"))
+                        .algorithmEntry()
                         .build()
         );
 
@@ -90,7 +74,7 @@ public final class FrameGenerationDescriptions {
                 FrameGenerationDescription.builder()
                         .id(FrameGenerationGroups.DLSS_FG.getId())
                         .displayName(FrameGenerationGroups.DLSS_FG.getDisplayName())
-                        .automatic()
+                        .algorithmEntry()
                         .group(FrameGenerationGroups.DLSS_FG)
                         .build()
         );

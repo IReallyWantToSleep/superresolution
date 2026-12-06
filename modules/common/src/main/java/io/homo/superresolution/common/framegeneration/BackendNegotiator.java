@@ -39,14 +39,10 @@ import java.util.function.Function;
  * configuration. Users pick <em>algorithm groups</em> in the UI; the negotiator picks a
  * concrete backend inside each group, honoring binding constraints between them.
  * <p>
- * Both sides negotiate strictly within the selected group, or across all groups when the
- * frame generation side is set to auto. Priority within a group breaks ties (higher wins).
  * The result is stateless — {@link FrameGeneration} / {@link io.homo.superresolution.common.lowlatency.LowLatency}
  * cache and invalidate it themselves.
  */
 public final class BackendNegotiator {
-    /** Sentinel group id meaning "any FG group". */
-    public static final String AUTO_FG_GROUP = "superresolution:auto";
     /** Group id meaning "no low latency". */
     public static final String NONE_LL_GROUP = LowLatencyGroups.NONE.getId();
 
@@ -54,15 +50,13 @@ public final class BackendNegotiator {
             @Nullable String fgBackendId,
             @Nullable String lowLatencyBackendId
     ) {
-        public static final Resolution EMPTY = new Resolution(null, null);
     }
 
     private BackendNegotiator() {
     }
 
     /**
-     * @param fgGroupId            {@link #AUTO_FG_GROUP} or a specific FG group id, or
-     *                             {@code null} / empty for "no frame generation"
+     * @param fgGroupId            具体 FG 算法组；null / 空表示关闭 FG
      * @param lowLatencyGroupId    {@link #NONE_LL_GROUP} for none, otherwise a specific LL
      *                             group id
      * @param fgProviderLookup     maps FG backend id to its instantiated provider (typically
@@ -129,23 +123,20 @@ public final class BackendNegotiator {
             @Nullable String preferredFgBackendId,
             Function<String, FrameGenerationProvider> providerLookup
     ) {
-        boolean auto = AUTO_FG_GROUP.equals(fgGroupId);
         boolean preferredAuto = preferredFgBackendId == null
                 || preferredFgBackendId.isBlank()
-                || AUTO_FG_GROUP.equals(preferredFgBackendId);
+                || FrameGenerationDescriptions.BACKEND_AUTO_ID.equals(preferredFgBackendId);
         List<FrameGenerationDescription> out = new ArrayList<>();
         for (FrameGenerationDescription description : FrameGenerationRegistry.getDescriptions().values()) {
-            if (description.isAutomatic()) {
+            if (description.isAlgorithmEntry()) {
                 continue;
             }
             if (!preferredAuto && !description.getId().equals(preferredFgBackendId)) {
                 continue;
             }
             BackendGroup group = description.getGroup();
-            if (!auto) {
-                if (group == null || !fgGroupId.equals(group.getId())) {
-                    continue;
-                }
+            if (group == null || !fgGroupId.equals(group.getId())) {
+                continue;
             }
             if (!FrameGenerationRegistry.isSupported(description)) {
                 continue;
@@ -169,15 +160,6 @@ public final class BackendNegotiator {
                 String required = binding.getBackendId();
                 for (LowLatencyDescription candidate : candidates) {
                     if (candidate.getId().equals(required)) {
-                        return candidate;
-                    }
-                }
-                return null;
-            }
-            case EXCLUDES -> {
-                String excluded = binding.getBackendId();
-                for (LowLatencyDescription candidate : candidates) {
-                    if (!candidate.getId().equals(excluded)) {
                         return candidate;
                     }
                 }

@@ -18,9 +18,12 @@
 
 package io.homo.superresolution.core.gui.widgets.hint;
 
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassColorControls;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassTint;
 import io.homo.superresolution.core.gui.core.backends.render.RenderContext;
 import io.homo.superresolution.core.gui.core.impl.Rectangle;
 import io.homo.superresolution.core.gui.widgets.glass.LiquidGlassStyle;
+import io.homo.superresolution.core.utils.Color;
 
 public class LiquidGlassMaterialHintPane extends MaterialHintPane {
     public static LiquidGlassMaterialHintPane create() {
@@ -29,6 +32,15 @@ public class LiquidGlassMaterialHintPane extends MaterialHintPane {
 
     @Override
     protected void renderBackground(RenderContext ctx, Rectangle bounds) {
-        LiquidGlassStyle.drawPanel(ctx, bounds, style().cornerRadius());
+        ctx.roundedRectLiquidGlass(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                style().cornerRadius(),
+                LiquidGlassStyle.getPanelLiquidGlassParameters(),
+                LiquidGlassColorControls.DEFAULT,
+                LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.4f), 0f)
+        );
     }
 }

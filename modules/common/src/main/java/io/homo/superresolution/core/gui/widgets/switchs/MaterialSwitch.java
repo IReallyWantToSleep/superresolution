@@ -248,7 +248,7 @@ public class MaterialSwitch extends MaterialWidget<MaterialSwitch> {
                     bounds.getCenterY(),
                     20,
                     scheme().onSurface().copy()
-                            .alpha((int) (0.1 * 255 * hoverAnimator.get())),
+                            .alpha(0.1f * hoverAnimator.get()),
                     true);
         }
         float iconOpacityProgress = getIconOpacityProgress();
@@ -349,13 +349,13 @@ public class MaterialSwitch extends MaterialWidget<MaterialSwitch> {
 
     protected Color getCheckedTrackColor() {
         return isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.1))
+                ? scheme().onSurface().copy().alpha(0.1f)
                 : scheme().primary();
     }
 
     protected Color getUncheckedTrackColor() {
         return isDisabled()
-                ? scheme().surfaceVariant().copy().alpha((int) (255 * 0.1))
+                ? scheme().surfaceVariant().copy().alpha(0.1f)
                 : scheme().surfaceContainerHighest();
     }
 
@@ -367,7 +367,7 @@ public class MaterialSwitch extends MaterialWidget<MaterialSwitch> {
 
     protected Color getUncheckedHandleColor() {
         return isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.38))
+                ? scheme().onSurface().copy().alpha(0.38f)
                 : scheme().outline();
     }
 
@@ -379,13 +379,13 @@ public class MaterialSwitch extends MaterialWidget<MaterialSwitch> {
 
     private Color getUncheckedIconColor() {
         return isDisabled()
-                ? scheme().surfaceContainerHighest().copy().alpha((int) (255 * 0.38))
+                ? scheme().surfaceContainerHighest().copy().alpha(0.38f)
                 : scheme().surfaceContainerHighest();
     }
 
     private Color getUncheckedOutlineColor() {
         return isDisabled()
-                ? scheme().onSurface().copy().alpha((int) (255 * 0.08))
+                ? scheme().onSurface().copy().alpha(0.08f)
                 : scheme().outline();
     }
 

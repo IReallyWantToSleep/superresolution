@@ -175,11 +175,11 @@ public class MaterialLabel extends MaterialWidget<MaterialLabel> {
     private Color getTextColor() {
         if (style().color() != null) {
             return isDisabled() ?
-                    style().color().copy().alpha((int) (255 * 0.38)) :
+                    style().color().copy().alpha(0.38f) :
                     style().color();
         } else {
             return isDisabled() ?
-                    scheme().onSurface().copy().alpha((int) (255 * 0.38)) :
+                    scheme().onSurface().copy().alpha(0.38f) :
                     scheme().onSurface();
         }
     }

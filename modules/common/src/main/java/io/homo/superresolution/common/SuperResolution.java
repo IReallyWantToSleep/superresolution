@@ -29,6 +29,7 @@ import io.homo.superresolution.api.registry.AlgorithmDescription;
 import io.homo.superresolution.api.utils.Requirement;
 import io.homo.superresolution.common.config.SuperResolutionConfig;
 import io.homo.superresolution.common.debug.AutoFramePacingTrace;
+import io.homo.superresolution.common.perf.FrameRateLog;
 import io.homo.superresolution.common.debug.imgui.ImguiMain;
 import io.homo.superresolution.common.framegeneration.FrameGeneration;
 import io.homo.superresolution.common.gui.ConfigScreenBuilder;
@@ -40,6 +41,7 @@ import io.homo.superresolution.common.optiscaler.OptiScalerLoader;
 import io.homo.superresolution.common.presentation.PresentationBackendManager;
 import io.homo.superresolution.common.presentation.window.PresentationWindowState;
 import io.homo.superresolution.common.upscale.AlgorithmManager;
+import io.homo.superresolution.common.upscale.InteropResourcesPreprocessor;
 import io.homo.superresolution.common.workmode.SRWorkModeManager;
 import io.homo.superresolution.common.upscale.algo.none.None;
 import io.homo.superresolution.core.NativeLibManager;
@@ -63,13 +65,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
-
-#if MC_VER > MC_26_1_2
-import java.io.*;
-import com.google.common.io.Files;
-import com.google.common.base.*;
-import java.nio.charset.StandardCharsets;
-#endif
 
 public final class SuperResolution implements Destroyable {
     public static final String MOD_ID = "super_resolution";
@@ -98,59 +93,13 @@ public final class SuperResolution implements Destroyable {
     public static int cachedWidth;
     public static int cachedHeight;
     public static Thread renderThread;
-    #if MC_VER < MC_26_2
     public static boolean isUsingVulkan = false;
-    #else
-    public static boolean isUsingVulkan = false;
-    #endif
     // Guards the interop OpenGL context + Vulkan device teardown so it runs once per
     // shutdown, whether triggered early (no presentation) or deferred to destroy() TAIL.
     private static boolean graphicsBackendDestroyed = false;
 
     private static Minecraft minecraft = Minecraft.getInstance();
     private static SuperResolution instance;
-
-    static {
-        #if MC_VER > MC_26_1_2
-        BufferedReader reader = null;
-        boolean check = true;
-        try {
-            reader = Files.newReader(Platform.currentPlatform.getGameFolder().resolve("options.txt").toFile(), StandardCharsets.UTF_8);
-        } catch (FileNotFoundException e) {
-            check = false;
-        }
-
-        if (check) {
-            Map<String, String> options = new HashMap<>();
-
-            try {
-                reader.lines().forEach(line -> {
-                    try {
-                        Iterator<String> iterator = Splitter.on(':').limit(2).split(line).iterator();
-                        options.put(iterator.next(), iterator.next());
-                    } catch (Exception var3) {
-                    }
-                });
-            } catch (Throwable var6) {
-                if (reader != null) {
-                    try {
-                        reader.close();
-                    } catch (Throwable var5) {
-                        var6.addSuppressed(var5);
-                    }
-                }
-
-                throw var6;
-            }
-
-            if (options.get("preferredGraphicsBackend") != null) {
-                isUsingVulkan = options.get("preferredGraphicsBackend").toLowerCase(Locale.ROOT).contains("vulkan");
-            } else {
-                isUsingVulkan = false;
-            }
-        }
-        #endif
-    }
 
     public SuperResolution() {
         instance = this;
@@ -168,21 +117,24 @@ public final class SuperResolution implements Destroyable {
             SuperResolution.LOGGER.warn("Super Resolution appears to be initialized more than once");
             return;
         }
+        isUsingVulkan = B3DVulkanBridge.isB3DVulkanBackend();
         SuperResolutionConfig.SPEC.load();
         GuiScaleManager.getInstance().setUserScale(SuperResolutionConfig.getUiScale());
         gameIsStarted = true;
         instance = new SuperResolution();
         OptiScalerLoader.loadConfiguredDll();
+        #if IS_VULKAN == 0
         if (PresentationBackendManager.shouldInitializeStreamline() && !Streamline.prepareEarly()) {
             LOGGER.warn("Streamline is unavailable; falling back to non-Streamline backends.");
         }
+        #endif
         SuperResolution.check();
         SuperResolution.preInit();
         SuperResolution.initRendering();
         SuperResolution.getInstance().init();
         MaterialUI.init();
         FrameGeneration.initialize();
-        if (Platform.currentPlatform.isInstallIris() && !B3DVulkanBridge.isB3DVulkanBackend()) {
+        if (Platform.currentPlatform.isInstallIris()) {
             try {
                 Class.forName("net.irisshaders.iris.Iris").getMethod("reload").invoke(null);
             } catch (Exception e) {
@@ -213,6 +165,7 @@ public final class SuperResolution implements Destroyable {
             );
         }
         AutoFramePacingTrace.onFrameEnd();
+        FrameRateLog.onFrameEnd();
     }
 
     public static void registerEvents() {
@@ -286,7 +239,8 @@ public final class SuperResolution implements Destroyable {
 
     public static void initRendering() {
         renderThread = Thread.currentThread();
-        if (B3DVulkanBridge.isB3DVulkanBackend()) {
+        isUsingVulkan = B3DVulkanBridge.isB3DVulkanBackend();
+        if (isUsingVulkan) {
             if (minecraft == null) {
                 minecraft = Minecraft.getInstance();
             }
@@ -298,6 +252,7 @@ public final class SuperResolution implements Destroyable {
             }
             SRWorkModeManager.bootstrapProviders();
             RenderHandlerManager.initialize();
+            AlgorithmManager.init();
             isRenderingInitialized = true;
             algorithmDescription = SuperResolutionConfig.getUpscaleAlgorithm();
             return;
@@ -338,26 +293,35 @@ public final class SuperResolution implements Destroyable {
                 rethrowAlgorithmError(retainedFailure);
                 return false;
             }
-            reserveAlgorithmOwnerCapacity();
             AbstractAlgorithm previous = currentAlgorithm;
-            if (previous != null) {
-                try {
+            AbstractAlgorithm candidate = null;
+            AlgorithmDescription<?> attemptedDescription = null;
+            try {
+                reserveAlgorithmOwnerCapacity();
+                if (previous != null) {
                     previous.destroy();
                     currentAlgorithm = null;
-                } catch (Throwable failure) {
-                    retainAlgorithmOwner(previous);
-                    currentAlgorithm = null;
-                    LOGGER.error(
-                            "Failed to destroy the current algorithm before " +
-                                    "switching to the borrowed Vulkan backend",
-                            failure);
-                    rethrowAlgorithmError(failure);
-                    return false;
                 }
+                defaultAlgorithm.initialize();
+                attemptedDescription = SuperResolutionConfig.getUpscaleAlgorithm();
+                algorithmDescription = attemptedDescription;
+                candidate = algorithmDescription.createNewInstance();
+                candidate.initialize(desc);
+                currentAlgorithm = candidate;
+                cachedWidth = RenderHandlerManager.getScreenWidth();
+                cachedHeight = RenderHandlerManager.getScreenHeight();
+                LOGGER.info("Initializing Vulkan-input algorithm {}", algorithmDescription.getDisplayName());
+                return true;
+            } catch (Throwable failure) {
+                if (currentAlgorithm == candidate) {
+                    currentAlgorithm = previous;
+                }
+                failure = destroyOrRetainAlgorithm(candidate, failure);
+                LOGGER.error("Failed to initialize Vulkan-input algorithm {}",
+                        attemptedDescription == null ? "unknown" : attemptedDescription.getDisplayName(), failure);
+                rethrowAlgorithmError(failure);
+                return false;
             }
-            algorithmDescription = SuperResolutionConfig.getUpscaleAlgorithm();
-            currentAlgorithm = null;
-            return true;
         }
         AbstractAlgorithm previous = currentAlgorithm;
         AbstractAlgorithm candidate = null;
@@ -445,29 +409,40 @@ public final class SuperResolution implements Destroyable {
                 rethrowAlgorithmError(retainedFailure);
                 return false;
             }
-            reserveAlgorithmOwnerCapacity();
             AbstractAlgorithm previous = currentAlgorithm;
-            if (previous != null) {
-                try {
+            AbstractAlgorithm candidate = null;
+            AlgorithmDescription<?> attemptedDescription = null;
+            try {
+                reserveAlgorithmOwnerCapacity();
+                if (previous != null) {
+                    PresentationBackendManager.flushCapturedFrame();
+                    FrameGeneration.invalidateHistory();
                     previous.destroy();
-                } catch (Throwable failure) {
-                    retainAlgorithmOwner(previous);
                     currentAlgorithm = null;
-                    lastAppliedDesc = null;
-                    lastAppliedAlgorithm = null;
-                    LOGGER.error(
-                            "Failed to destroy the current algorithm before " +
-                                    "rebuilding the borrowed Vulkan backend",
-                            failure);
-                    rethrowAlgorithmError(failure);
-                    return false;
                 }
+                defaultAlgorithm.initialize();
+                attemptedDescription = SuperResolutionConfig.getUpscaleAlgorithm();
+                algorithmDescription = attemptedDescription;
+                candidate = algorithmDescription.createNewInstance();
+                candidate.initialize(desc);
+                currentAlgorithm = candidate;
+                cachedWidth = RenderHandlerManager.getScreenWidth();
+                cachedHeight = RenderHandlerManager.getScreenHeight();
+                lastAppliedDesc = desc;
+                lastAppliedAlgorithm = algorithmDescription;
+                return true;
+            } catch (Throwable failure) {
+                if (currentAlgorithm == candidate) {
+                    currentAlgorithm = previous;
+                }
+                failure = destroyOrRetainAlgorithm(candidate, failure);
+                lastAppliedDesc = null;
+                lastAppliedAlgorithm = null;
+                LOGGER.error("Failed to initialize Vulkan-input algorithm {}",
+                        attemptedDescription == null ? "unknown" : attemptedDescription.getDisplayName(), failure);
+                rethrowAlgorithmError(failure);
+                return false;
             }
-            currentAlgorithm = null;
-            algorithmDescription = SuperResolutionConfig.getUpscaleAlgorithm();
-            lastAppliedDesc = null;
-            lastAppliedAlgorithm = null;
-            return true;
         }
         AbstractAlgorithm candidate = null;
         AlgorithmDescription<?> attemptedDescription = null;
@@ -699,9 +674,6 @@ public final class SuperResolution implements Destroyable {
     private static void resizeAlgorithm(int w, int h) {
         cachedWidth = w;
         cachedHeight = h;
-        if (B3DVulkanBridge.isB3DVulkanBackend()) {
-            return;
-        }
         if (currentAlgorithm == null || !SuperResolutionConfig.isEnableUpscaleOriginal()) {
             return;
         }
@@ -744,6 +716,10 @@ public final class SuperResolution implements Destroyable {
                     "SRAPI shutdown failed and retained provider owners for retry: " +
                             shutdownCode);
         }
+        #if (MC_VER > MC_1_20_1 && MC_VER < MC_26_2)
+        NanoVGBackend.destroy();
+        InteropResourcesPreprocessor.destroy();
+        #endif
         Streamline.shutdown();
         NgxInitializer.shutdown();
         // In Vulkan-presentation (interop) mode the hidden OpenGL context and the Vulkan
@@ -769,13 +745,16 @@ public final class SuperResolution implements Destroyable {
                             "Cannot destroy the graphics backend while an algorithm is active"));
         }
         throwAlgorithmFailure(algorithmFailure);
+        #if !(MC_VER > MC_1_20_1 && MC_VER < MC_26_2)
         NanoVGBackend.destroy();
+        InteropResourcesPreprocessor.destroy();
+        #endif
         // GLFW must destroy the hidden OpenGL context before the Vulkan driver is torn down.
         PresentationWindowState.destroyRenderWindow();
         RenderSystems.destroy();
-#if MC_VER >= MC_26_3
+        #if MC_VER >= MC_26_3
         Streamline.releaseSDLVulkanLoader();
-#endif
+        #endif
         graphicsBackendDestroyed = true;
     }
 }

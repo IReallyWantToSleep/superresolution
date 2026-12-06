@@ -19,7 +19,18 @@
 package io.homo.superresolution.common.mixin.gui;
 
 #if MC_VER >= MC_26_3
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.IndexType;
+import io.homo.superresolution.core.gui.b3d.B3DGuiVulkanTarget;
+import net.minecraft.client.renderer.RenderPipelines;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
+
+import java.util.List;
+import java.util.function.Supplier;
 #elif MC_VER > MC_26_1_2
 import com.mojang.blaze3d.IndexType;
 #else
@@ -41,7 +52,40 @@ import com.mojang.blaze3d.systems.RenderPass;
 #endif
 @Mixin(net.minecraft.client.gui.render.GuiRenderer.class)
 public class GuiRendererMixin {
-    #if MC_VER >= MC_26_2
+    #if MC_VER >= MC_26_3
+    @Shadow
+    @Final
+    private List<?> draws;
+
+    @WrapMethod(method = "executeDrawRange")
+    private void superresolution$renderB3DVulkanUiBeforeBlit(
+            Supplier<String> label,
+            RenderTarget mainRenderTarget,
+            GpuBufferSlice dynamicTransforms,
+            int startIndex,
+            int endIndex,
+            Operation<Void> original
+    ) {
+        if (B3DGuiVulkanUiRenderer.isAvailable() && B3DGuiVulkanUiRenderer.hasPendingJobs()) {
+            B3DGuiVulkanTarget target = B3DGuiVulkanUiRenderer.target();
+            if (target != null) {
+                for (int i = startIndex; i < endIndex; i++) {
+                    GuiRendererDrawAccessor draw = (GuiRendererDrawAccessor) draws.get(i);
+                    if (draw.getPipeline() == RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND
+                            && draw.getTextureSetup().texure0() == target.textureView()) {
+                        if (startIndex < i) {
+                            original.call(label, mainRenderTarget, dynamicTransforms, startIndex, i);
+                        }
+                        B3DGuiVulkanUiRenderer.preRenderAll();
+                        original.call(label, mainRenderTarget, dynamicTransforms, i, endIndex);
+                        return;
+                    }
+                }
+            }
+        }
+        original.call(label, mainRenderTarget, dynamicTransforms, startIndex, endIndex);
+    }
+    #elif MC_VER >= MC_26_2
     @Inject(method = "render", at = @At("HEAD"))
     public void superresolution$preRenderB3DVulkanUi(CallbackInfo ci) {
         if (!B3DGuiVulkanUiRenderer.isAvailable() || !B3DGuiVulkanUiRenderer.hasPendingJobs()) {

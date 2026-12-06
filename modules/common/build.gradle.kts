@@ -90,7 +90,7 @@ repositories {
         }
     }
     flatDir {
-        dirs(rootProject.file("libs"))
+        dirs("../../libs")
     }
 }
 
@@ -124,6 +124,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     compileOnly("org.anarres:jcpp:1.4.14")
     compileOnly("org.spongepowered:mixin:0.8.7")
+    if (MinecraftVersion.of(versionConfig.common.minecraftVersion) >= MinecraftVersion.of("26.3")) {
+        compileOnly("io.github.llamalad7:mixinextras-common:0.5.0")
+    }
     compileOnly("io.github.spair:imgui-java-app:$imguiVersion")
     compileOnly("io.github.spair:imgui-java-binding:$imguiVersion")
     compileOnly("io.github.spair:imgui-java-lwjgl3:$imguiVersion")
@@ -164,7 +167,8 @@ dependencies {
     if (irisDependency != null) {
         val dep = irisDependency.first
         if (irisDependency.second) {
-            compileOnly(mapOf("name" to dep.name, "ext" to "jar"))
+            val overrideJar = gradle.extensions.extraProperties.properties["irisVulkanJar"] as? File
+            compileOnly(files(overrideJar ?: rootProject.file("libs/${dep.name}.jar")))
         } else {
             if (irisPlatform == "neoforge") {
                 compileOnly(
@@ -183,8 +187,8 @@ dependencies {
                 "1.21.10"
             )) || lib.name == "sodium.maven"
         ) {
-            var depName = "net.caffeinemc:sodium-fabric:${lib.version}"
-            modCompileOnlyCompat(depName)
+            val localSodium = gradle.extensions.extraProperties.properties["sodiumJar"] as? File
+            modCompileOnlyCompat(localSodium?.let { files(it) } ?: "net.caffeinemc:sodium-fabric:${lib.version}")
             break
         }
     }
@@ -212,6 +216,9 @@ testSourceSet.annotationProcessorPath += mainSourceSet.annotationProcessorPath
 testSourceSet.compileClasspath += mainSourceSet.compileClasspath
 testSourceSet.runtimeClasspath += mainSourceSet.compileClasspath
 val irisapiSourceSet = sourceSets.maybeCreate("irisapi")
+if (gradle.extensions.extraProperties["isVulkan"] == true) {
+    dependencies.add(irisapiSourceSet.compileOnlyConfigurationName, "io.github.llamalad7:mixinextras-common:0.5.0")
+}
 val sharedSourceSet = sourceSets.maybeCreate("shared")
 val materialSourceSet = sourceSets.maybeCreate("material")
 val legacySourceSet = sourceSets.maybeCreate("legacy")
@@ -331,6 +338,9 @@ shaderCompatSourceSet.runtimeClasspath += mainSourceSet.runtimeClasspath
 shaderCompatSourceSet.runtimeClasspath += mainSourceSet.output
 shaderCompatSourceSet.runtimeClasspath += sharedSourceSet.output
 shaderCompatSourceSet.runtimeClasspath += irisapiSourceSet.output
+
+testSourceSet.compileClasspath += shaderCompatSourceSet.output
+testSourceSet.runtimeClasspath += shaderCompatSourceSet.output
 
 tasks.named<Jar>("jar") {
     from(irisapiSourceSet.output)

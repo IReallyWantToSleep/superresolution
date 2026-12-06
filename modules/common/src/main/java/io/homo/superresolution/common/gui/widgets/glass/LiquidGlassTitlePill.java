@@ -20,33 +20,37 @@ package io.homo.superresolution.common.gui.widgets.glass;
 
 import io.homo.superresolution.common.gui.config.pages.ConfigPageContext;
 import io.homo.superresolution.core.gui.MaterialTheme;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassColorControls;
 import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassParameters;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassTint;
 import io.homo.superresolution.core.gui.core.backends.render.RenderContext;
 import io.homo.superresolution.core.gui.core.impl.Rectangle;
 import io.homo.superresolution.core.gui.widgets.glass.LiquidGlassStyle;
 import io.homo.superresolution.core.utils.Color;
 
 public class LiquidGlassTitlePill extends ConfigPageContext.TitlePill {
-    private static final LiquidGlassParameters LIGHT_PARAMETERS =
-            new LiquidGlassParameters(45f, 0.8f, 0.8f, 20f, 0.5f, 4f);
-
     public LiquidGlassTitlePill(String text, float fontSize, float minHeight, float horizontalPadding, float radius) {
         super(text, fontSize, minHeight, horizontalPadding, radius);
     }
 
     @Override
     protected void renderBackground(RenderContext ctx, Rectangle bounds) {
-        boolean dark = scheme().theme() == MaterialTheme.Dark;
-        LiquidGlassStyle.draw(
-                ctx,
+        ctx.roundedRectLiquidGlass(
                 bounds.x,
                 bounds.y,
                 bounds.width,
                 bounds.height,
                 getBackgroundRadius(bounds),
-                dark ? LiquidGlassStyle.CONTROL : LIGHT_PARAMETERS,
-                dark ? Color.rgba(44, 42, 51, Math.round(255f * 0.8f))
-                        : Color.rgba(247, 242, 250, Math.round(255f * 0.4f))
+                new LiquidGlassParameters(
+                        -45f,
+                        0.15f,
+                        0.8f,
+                        20f,
+                        0.0f,
+                        4f
+                ),
+                LiquidGlassColorControls.DEFAULT,
+                LiquidGlassTint.from(Color.rgba(44, 42, 51, 0.8f), 0f)
         );
     }
 }

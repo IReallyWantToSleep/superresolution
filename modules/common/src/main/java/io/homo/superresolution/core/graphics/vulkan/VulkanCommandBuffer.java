@@ -20,6 +20,7 @@ package io.homo.superresolution.core.graphics.vulkan;
 
 import io.homo.superresolution.core.graphics.impl.command.*;
 import io.homo.superresolution.core.graphics.impl.device.IDevice;
+import io.homo.superresolution.core.graphics.impl.texture.ITexture;
 import io.homo.superresolution.core.impl.Destroyable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -27,6 +28,7 @@ import org.lwjgl.vulkan.VkCommandBufferBeginInfo;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,27 +36,32 @@ import static io.homo.superresolution.core.graphics.vulkan.VulkanUtils.VK_CHECK;
 import static org.lwjgl.vulkan.VK10.*;
 
 public class VulkanCommandBuffer implements ICommandBuffer {
-    private final VulkanDevice vulkanDevice;
-    private final VulkanCommandPool ownerPool;
-    private final CommandBufferBehavior behavior;
-    private final List<Destroyable> transientResources = new ArrayList<>();
-    private CommandBufferState state = CommandBufferState.Executable;
-    private long reusableFence = VK_NULL_HANDLE;
-    private boolean inFlight = false;
-    private boolean externalSubmission;
-    private long submissionGeneration;
-    private VkCommandBuffer nativeCommandBuffer;
-    private VulkanRenderPass activeRenderPass;
-    private VulkanGraphicsPipeline boundGraphicsPipeline;
-    private VulkanComputePipeline boundComputePipeline;
-    private boolean renderPassActive;
-    private long boundGraphicsPipelineHandle = VK_NULL_HANDLE;
-    private long boundComputePipelineHandle = VK_NULL_HANDLE;
-    private final Map<DescriptorSetKey, DescriptorSetState> pushedDescriptorSets = new HashMap<>();
-    private long pipelineBindCount;
-    private long pushDescriptorCount;
-    private long pushDescriptorSkippedCount;
-    private long layoutCompatibleReuseCount;
+    protected final VulkanDevice vulkanDevice;
+    protected final VulkanCommandPool ownerPool;
+    protected final CommandBufferBehavior behavior;
+    protected final List<Destroyable> transientResources = new ArrayList<>();
+    protected CommandBufferState state = CommandBufferState.Executable;
+    protected long reusableFence = VK_NULL_HANDLE;
+    protected boolean inFlight = false;
+    protected boolean externalSubmission;
+    protected boolean borrowedRecording;
+    protected long submissionGeneration;
+    protected long transientResourceGeneration;
+    protected VkCommandBuffer nativeCommandBuffer;
+    protected VulkanRenderPass activeRenderPass;
+    protected VulkanGraphicsPipeline boundGraphicsPipeline;
+    protected VulkanComputePipeline boundComputePipeline;
+    protected Map<ITexture, VulkanResourceState> graphicsTextureBindings = Map.of();
+    protected Map<ITexture, VulkanResourceState> computeTextureBindings = Map.of();
+    protected final Map<ITexture, VulkanResourceState> renderPassTextureAccesses = new IdentityHashMap<>();
+    protected boolean renderPassActive;
+    protected long boundGraphicsPipelineHandle = VK_NULL_HANDLE;
+    protected long boundComputePipelineHandle = VK_NULL_HANDLE;
+    protected final Map<DescriptorSetKey, DescriptorSetState> pushedDescriptorSets = new HashMap<>();
+    protected long pipelineBindCount;
+    protected long pushDescriptorCount;
+    protected long pushDescriptorSkippedCount;
+    protected long layoutCompatibleReuseCount;
 
     public VulkanCommandBuffer(VulkanDevice vulkanDevice, VulkanCommandPool ownerPool, CommandBufferBehavior behavior) {
         this.vulkanDevice = vulkanDevice;
@@ -70,6 +77,28 @@ public class VulkanCommandBuffer implements ICommandBuffer {
 
     public synchronized VkCommandBuffer getNativeCommandBuffer() {
         return nativeCommandBuffer;
+    }
+
+    private VulkanCommandBuffer(VulkanDevice device, VkCommandBuffer commandBuffer) {
+        this.vulkanDevice = device;
+        this.ownerPool = (VulkanCommandPool) device.defaultCommandPool();
+        this.behavior = CommandBufferBehavior.ReusableSequential;
+        this.nativeCommandBuffer = commandBuffer;
+        this.state = CommandBufferState.Recording;
+        this.borrowedRecording = true;
+    }
+
+    public static VulkanCommandBuffer borrowRecording(VulkanDevice device, VkCommandBuffer commandBuffer) {
+        return new VulkanCommandBuffer(device, commandBuffer);
+    }
+
+    public synchronized void retireBorrowedRecording() {
+        if (!borrowedRecording) {
+            throw new IllegalStateException("Command buffer is not a borrowed recording");
+        }
+        destroyTransientResources();
+        nativeCommandBuffer = null;
+        state = CommandBufferState.Destroyed;
     }
 
     @Override
@@ -307,6 +336,7 @@ public class VulkanCommandBuffer implements ICommandBuffer {
         ensureNotInFlight();
         externalSubmission = true;
         inFlight = true;
+        submissionGeneration++;
     }
 
     public synchronized boolean isExternallyComplete() {
@@ -458,10 +488,11 @@ public class VulkanCommandBuffer implements ICommandBuffer {
             return;
         }
         transientResources.add(destroyable);
+        transientResourceGeneration = submissionGeneration + 1L;
     }
 
     synchronized void destroyTransientResourcesIfComplete() {
-        if (!transientResources.isEmpty() && !isInFlight()) {
+        if (!transientResources.isEmpty() && transientResourceGeneration <= submissionGeneration && !isInFlight()) {
             destroyTransientResources();
         }
     }
@@ -485,6 +516,9 @@ public class VulkanCommandBuffer implements ICommandBuffer {
         activeRenderPass = null;
         boundGraphicsPipeline = null;
         boundComputePipeline = null;
+        graphicsTextureBindings = Map.of();
+        computeTextureBindings = Map.of();
+        renderPassTextureAccesses.clear();
         renderPassActive = false;
     }
 

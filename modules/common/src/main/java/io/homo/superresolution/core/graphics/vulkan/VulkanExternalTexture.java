@@ -28,22 +28,21 @@ import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.VK10.*;
 
 public class VulkanExternalTexture implements ITexture, VulkanLayoutTracked {
+    protected final VulkanDevice device;
+    protected final long image;
+    protected final long imageView;
+    protected final boolean ownsView;
+    protected final TextureFormat format;
+    protected final TextureType type;
+    protected TextureUsages usages;
+    protected final int width;
+    protected final int height;
+    protected final int aspectMask;
+    protected final int mipLevels;
+    protected final boolean fixedLayout;
 
-    private final VulkanDevice device;
-    private final long image;
-    private final long imageView;
-    private final boolean ownsView;
-    private final TextureFormat format;
-    private final TextureType type;
-    private final TextureUsages usages;
-    private final int width;
-    private final int height;
-    private final int aspectMask;
-    private final int mipLevels;
-    private final boolean fixedLayout;
-
-    private VulkanResourceState currentState;
-    private boolean destroyed = false;
+    protected VulkanResourceState currentState;
+    protected boolean destroyed = false;
 
     public VulkanExternalTexture(
             VulkanDevice device,
@@ -253,7 +252,7 @@ public class VulkanExternalTexture implements ITexture, VulkanLayoutTracked {
 
     public void setCurrentLayout(int layout) {
         this.currentState = new VulkanResourceState(
-                layout,
+                fixedLayout ? currentState.layout() : layout,
                 currentState.accessMask(),
                 currentState.stageMask(),
                 currentState.accessType()
@@ -267,7 +266,10 @@ public class VulkanExternalTexture implements ITexture, VulkanLayoutTracked {
 
     @Override
     public void setCurrentResourceState(VulkanResourceState state) {
-        this.currentState = state != null ? state : VulkanResourceState.UNDEFINED;
+        VulkanResourceState next = state != null ? state : VulkanResourceState.UNDEFINED;
+        this.currentState = fixedLayout
+                ? new VulkanResourceState(currentState.layout(), next.accessMask(), next.stageMask(), next.accessType())
+                : next;
     }
 
     public int getMipLevels() {
@@ -421,5 +423,64 @@ public class VulkanExternalTexture implements ITexture, VulkanLayoutTracked {
             device.queueForDestroy(() -> vkDestroyImageView(device.getVkDevice(), imageViewToDestroy, null));
         }
         destroyed = true;
+    }
+
+    /**
+     * This image limited to its top-left {@code regionWidth} x {@code regionHeight} texels, for
+     * readers that address texels from the origin (texelFetch, image copies from offset zero). It
+     * reports the region's size, shares this texture's tracked state, so barriers recorded
+     * through either one account for the other's accesses, and owns nothing.
+     */
+    public VulkanExternalTexture originRegion(int regionWidth, int regionHeight) {
+        if (regionWidth == width && regionHeight == height) {
+            return this;
+        }
+        if (regionWidth < 1 || regionHeight < 1 || regionWidth > width || regionHeight > height) {
+            throw new IllegalArgumentException("Region " + regionWidth + "x" + regionHeight
+                    + " does not fit a " + width + "x" + height + " texture");
+        }
+        return new OriginRegion(this, regionWidth, regionHeight);
+    }
+
+    private static final class OriginRegion extends VulkanExternalTexture {
+        private final VulkanExternalTexture parent;
+
+        private OriginRegion(VulkanExternalTexture parent, int width, int height) {
+            super(parent.device, parent.image, parent.imageView, false, parent.format, parent.type,
+                    width, height, parent.mipLevels, parent.getCurrentLayout(), parent.fixedLayout, parent.usages);
+            this.parent = parent;
+        }
+
+        @Override
+        public int getCurrentLayout() {
+            return parent.getCurrentLayout();
+        }
+
+        @Override
+        public void setCurrentLayout(int layout) {
+            parent.setCurrentLayout(layout);
+        }
+
+        @Override
+        public VulkanResourceState getCurrentResourceState() {
+            return parent.getCurrentResourceState();
+        }
+
+        @Override
+        public void setCurrentResourceState(VulkanResourceState state) {
+            parent.setCurrentResourceState(state);
+        }
+
+        @Override
+        public void transitionImageLayout(VulkanCommandBuffer commandBuffer, int newLayout, int srcStageMask,
+                                          int dstStageMask, int srcAccessMask, int dstAccessMask) {
+            parent.transitionImageLayout(commandBuffer, newLayout, srcStageMask, dstStageMask,
+                    srcAccessMask, dstAccessMask);
+        }
+
+        @Override
+        public void destroy() {
+            destroyed = true;
+        }
     }
 }

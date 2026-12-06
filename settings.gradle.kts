@@ -59,8 +59,8 @@ val minecraftVersionConfig = providers.gradleProperty("minecraft_version_config"
 val versionConfigSrc = JsonSlurper().parse(
     File(rootDir, "configs/${minecraftVersionConfig}.json")
 ) as Map<*, *>
-
 gradle.extensions.extraProperties["versionConfigSrc"] = versionConfigSrc
+val isUnobfuscated = versionConfigSrc["unobfuscated"] as? Boolean ?: false
 
 val commonConfig = versionConfigSrc["common"] as? Map<*, *>
     ?: throw GradleException("Version configuration is missing the common node")
@@ -70,7 +70,18 @@ val minecraftVersion = commonConfig["minecraft_version"]?.toString()
 
 gradle.extensions.extraProperties["minecraft_version"] = minecraftVersion
 
-gradle.extensions.extraProperties["isVulkan"] = providers.gradleProperty("is_vulkan").orNull?.toBoolean() ?: false
+val vulkanConfiguration = minecraftVersionConfig.endsWith(".vk")
+for (property in listOf("irisVulkanJar", "sodiumJar")) {
+    providers.gradleProperty(property).orNull?.let { path ->
+        require(minecraftVersion == "26.3") { "$property requires Minecraft 26.3" }
+        require(property != "irisVulkanJar" || vulkanConfiguration) { "$property requires minecraft_version_config=26.3.vk" }
+        gradle.extensions.extraProperties[property] = file(path).also {
+            require(it.isFile) { "$property not found: $it" }
+        }
+    }
+}
+
+gradle.extensions.extraProperties["isVulkan"] = vulkanConfiguration
 gradle.extensions.extraProperties["isDev"] = providers.gradleProperty("is_dev").orNull?.toBoolean() ?: false
 gradle.extensions.extraProperties["isEnableAutoDownload"] = providers.gradleProperty("enable_auto_download").orNull?.toBoolean() ?: false
 gradle.extensions.extraProperties["isUseDebugLib"] = providers.gradleProperty("use_debug_lib").orNull?.toBoolean() ?: false
@@ -86,6 +97,26 @@ if (!nativeOnlyMode) {
         println("Enabled loader: $loader")
         include(loader)
         project(":$loader").projectDir = file("modules/$loader")
+        if (loader == "fabric") {
+            val fabricBuildFile = File(rootDir, "modules/fabric/build.gradle.kts")
+            val targetPluginId = if (isUnobfuscated) {
+                "net.fabricmc.fabric-loom"
+            } else {
+                "net.fabricmc.fabric-loom-remap"
+            }
+
+            val originalScript = fabricBuildFile.readText()
+            val loomPluginPattern = Regex(
+                """(id\s*\(\s*")net\.fabricmc\.fabric-loom[^"]*("\s*\)(?:\s*version\s*"[^"]*")?)"""
+            )
+            val updatedScript = originalScript.replace(loomPluginPattern) { match ->
+                "${match.groupValues[1]}$targetPluginId${match.groupValues[2]}"
+            }
+
+            if (updatedScript != originalScript) {
+                fabricBuildFile.writeText(updatedScript)
+            }
+        }
     }
 
     val wisteriaDir = file("modules/wisteria")
