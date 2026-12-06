@@ -10,7 +10,6 @@ from pathlib import Path
 
 PROPERTY_ENVIRONMENTS = {
     "is_dev": "GRADLE_IS_DEV",
-    "is_vulkan": "GRADLE_IS_VULKAN",
     "enable_auto_download": "GRADLE_ENABLE_AUTO_DOWNLOAD",
     "use_debug_lib": "GRADLE_USE_DEBUG_LIB",
 }
