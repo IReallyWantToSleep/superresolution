@@ -19,7 +19,9 @@
 package io.homo.superresolution.core.gui.widgets.sliders;
 
 import io.homo.superresolution.core.gui.MaterialTheme;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassColorControls;
 import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassParameters;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassTint;
 import io.homo.superresolution.core.gui.core.backends.render.RenderContext;
 import io.homo.superresolution.core.gui.core.impl.Rectangle;
 import io.homo.superresolution.core.gui.widgets.glass.LiquidGlassStyle;
@@ -39,19 +41,19 @@ public class LiquidGlassMaterialSlider extends MaterialSlider {
     @Override
     protected Color getActiveTrackColor() {
         return isDisabled() ? super.getActiveTrackColor()
-                : scheme().primary().copy().alpha(Math.round(255 * 0.6f));
+                : scheme().primary().copy().alpha(0.6f);
     }
 
     @Override
     protected Color getInactiveTrackColor() {
         return isDisabled() ? super.getInactiveTrackColor()
-                : scheme().secondaryContainer().copy().alpha(Math.round(255 * 0.6f));
+                : scheme().secondaryContainer().copy().alpha(0.6f);
     }
 
     @Override
     protected Color getHandleColor() {
         return isDisabled() ? super.getHandleColor()
-                : scheme().primary().copy().alpha(Math.round(255 * (scheme().theme() == MaterialTheme.Dark ? 0.8f : 1f)));
+                : scheme().primary().copy().alpha(scheme().theme() == MaterialTheme.Dark ? 0.8f : 1f);
     }
 
     @Override
@@ -64,10 +66,20 @@ public class LiquidGlassMaterialSlider extends MaterialSlider {
         if (activeTrackWidth > 1) {
             float outerRadius = Math.min(style().size().trackCornerSize(), activeTrackWidth / 2);
             float innerRadius = Math.min(2, activeTrackWidth / 2);
-            LiquidGlassStyle.draw(ctx, bounds.x, trackY(bounds), activeTrackWidth, style().size().trackHeight(),
+            ctx.roundedRectLiquidGlass(
+                    bounds.x, trackY(bounds), activeTrackWidth, style().size().trackHeight(),
                     outerRadius, innerRadius, outerRadius, innerRadius,
-                    new LiquidGlassParameters(-45f, 0.15f, 0.8f, 20f, 0.5f, 0f),
-                    colors.activeTrackColor.copy().alpha((int) (255 * 0.5f)));
+                    new LiquidGlassParameters(
+                            -45f,
+                            0.15f,
+                            0.8f,
+                            20f,
+                            0.0f,
+                            0f
+                    ),
+                    LiquidGlassColorControls.DEFAULT,
+                    LiquidGlassTint.from(colors.activeTrackColor.copy().alpha(0.4f), 0f)
+            );
         }
         return activeTrackWidth;
     }
@@ -83,11 +95,21 @@ public class LiquidGlassMaterialSlider extends MaterialSlider {
         if (inactiveTrackWidth > 1) {
             float outerRadius = Math.min(style().size().trackCornerSize(), inactiveTrackWidth / 2);
             float innerRadius = Math.min(2, inactiveTrackWidth / 2);
-            LiquidGlassStyle.draw(ctx, bounds.getLimitX() - inactiveTrackWidth, trackY(bounds),
+            ctx.roundedRectLiquidGlass(
+                    bounds.getLimitX() - inactiveTrackWidth, trackY(bounds),
                     inactiveTrackWidth, style().size().trackHeight(),
                     innerRadius, outerRadius, innerRadius, outerRadius,
-                    new LiquidGlassParameters(-45f, 0.15f, 0.8f, 20f, 0.5f, 0f),
-                    colors.inactiveTrackColor.copy().alpha((int) (255 * 0.2f)));
+                    new LiquidGlassParameters(
+                            -45f,
+                            0.15f,
+                            0.8f,
+                            20f,
+                            0.5f,
+                            0f
+                    ),
+                    LiquidGlassColorControls.DEFAULT,
+                    LiquidGlassTint.from(colors.inactiveTrackColor.copy().alpha(0.2f), 0f)
+            );
         }
     }
 
@@ -97,9 +119,21 @@ public class LiquidGlassMaterialSlider extends MaterialSlider {
             super.drawHandle(ctx, bounds, colors, handleXPosition, handleWidth);
             return;
         }
-        LiquidGlassStyle.draw(ctx, handleXPosition - handleWidth / 2 + style().size().stepsSize(), bounds.y,
-                handleWidth, style().size().handleHeight(), Math.min(2, handleWidth / 2),
-                new LiquidGlassParameters(-45f, 0.15f, 0.8f, 20f, 0.5f, 0f), colors.handleColor);
+        ctx.roundedRectLiquidGlass(
+                handleXPosition - handleWidth / 2 + style().size().stepsSize(), bounds.y,
+                handleWidth, style().size().handleHeight(),
+                Math.min(2, handleWidth / 2),
+                new LiquidGlassParameters(
+                        -45f,
+                        0.15f,
+                        0.8f,
+                        20f,
+                        0.5f,
+                        0f
+                ),
+                LiquidGlassColorControls.DEFAULT,
+                LiquidGlassTint.from(colors.handleColor, 0f)
+        );
     }
 
     @Override
@@ -116,9 +150,21 @@ public class LiquidGlassMaterialSlider extends MaterialSlider {
 
     @Override
     protected void drawValueIndicatorBackground(RenderContext ctx, Rectangle region, SliderColors colors) {
-        Color tint = colors.valueIndicatorColor.copy().alpha(Math.round(255 * 0.52f));
-        LiquidGlassStyle.draw(ctx, region.x, region.y, region.width, region.height,
-                region.height / 2, LiquidGlassStyle.CONTROL, tint);
+        Color tint = colors.valueIndicatorColor.copy().alpha(0.52f);
+        ctx.roundedRectLiquidGlass(
+                region.x, region.y, region.width, region.height,
+                region.height / 2,
+                new LiquidGlassParameters(
+                        -45f,
+                        0.15f,
+                        0.8f,
+                        20f,
+                        0.0f,
+                        4f
+                ),
+                LiquidGlassColorControls.DEFAULT,
+                LiquidGlassTint.from(tint, 0f)
+        );
     }
 
     private float trackY(Rectangle bounds) {

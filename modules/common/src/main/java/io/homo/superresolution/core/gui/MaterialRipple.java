@@ -406,7 +406,7 @@ public class MaterialRipple {
             float maxGradientRadius = currentRadius / (1 - RIPPLE_SMOOTHNESS);
             float innerRadius = currentRadius * RIPPLE_SMOOTHNESS;
 
-            Color centerColor = color.copy().alpha((int) (255 * currentAlpha));
+            Color centerColor = color.copy().alpha(currentAlpha);
             Color edgeColor = color.copy().alpha(0);
 
             return ctx.radialGradient(

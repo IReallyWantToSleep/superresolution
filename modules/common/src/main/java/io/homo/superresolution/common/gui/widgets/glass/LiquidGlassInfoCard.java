@@ -20,12 +20,27 @@ package io.homo.superresolution.common.gui.widgets.glass;
 
 import io.homo.superresolution.common.gui.config.pages.ConfigPageContext;
 import io.homo.superresolution.core.gui.core.UIInputState;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassColorControls;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassParameters;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassTint;
 import io.homo.superresolution.core.gui.core.backends.render.RenderContext;
+import io.homo.superresolution.core.gui.core.impl.Rectangle;
 import io.homo.superresolution.core.gui.widgets.glass.LiquidGlassStyle;
+import io.homo.superresolution.core.utils.Color;
 
 public class LiquidGlassInfoCard extends ConfigPageContext.InfoCard {
     @Override
     protected void renderSelf(RenderContext ctx, UIInputState inputState) {
-        LiquidGlassStyle.drawPanel(ctx, getBounds(), 16f);
+        Rectangle bounds = getBounds();
+        ctx.roundedRectLiquidGlass(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                16f,
+                LiquidGlassStyle.getPanelLiquidGlassParameters(),
+                LiquidGlassColorControls.DEFAULT,
+                LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.4f), 0f)
+        );
     }
 }

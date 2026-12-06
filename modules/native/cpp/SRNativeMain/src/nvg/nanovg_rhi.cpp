@@ -457,7 +457,6 @@ int nvSrRhiRoundedRectLiquidGlassRHI(NVGcontext *ctx,
         outX = transform[0] * px + transform[2] * py + transform[4];
         outY = transform[1] * px + transform[3] * py + transform[5];
     };
-    // liquid.rs draw bounds: shadow radius + offset + antialiasing margin.
     float margin = 7.0f * radiusScale + 2.0f * radiusScale + 2.0f;
     float marginX = scaleX > 0.0f ? margin / scaleX : 0.0f;
     float marginY = scaleY > 0.0f ? margin / scaleY : 0.0f;
@@ -487,12 +486,11 @@ int nvSrRhiRoundedRectLiquidGlassRHI(NVGcontext *ctx,
     glass->colorControls[1] = std::isfinite(contrast) ? contrast : 1.0f;
     glass->colorControls[2] = std::isfinite(saturation) ? saturation : 1.0f;
     glass->colorControls[3] = std::clamp(std::isfinite(alpha) ? alpha : 1.0f, 0.0f, 1.0f);
-    // LiquidMaterial::island/with_optics and draw_liquid_glass's size adjustment.
     float referenceBezel = 18.0f * radiusScale;
     float bezel = std::max(1.0f, std::min(referenceBezel, std::min(glassWidth, glassHeight) * 0.35f));
     glass->params[0] = 1.45f;
     glass->params[1] = radiusScale;
-    glass->params[2] = 1.0f; // Filled with the backdrop reduction scale by the RHI bridge.
+    glass->params[2] = 1.0f;
     glass->optics[0] = std::max(depth, 0.0f) * radiusScale * bezel / std::max(referenceBezel, 1.0f);
     glass->optics[1] = 1.1f * std::max(refraction, 0.0f);
     glass->optics[2] = std::clamp(dispersion, 0.0f, 1.0f) * 0.5f;

@@ -128,7 +128,7 @@ public class MaterialNavigationDrawerItem extends MaterialWidget<MaterialNavigat
         boolean parentDrawsSelection = getParent() instanceof MaterialNavigationDrawer drawer
                 && drawer.managesItemSelectionBackground();
         if (animProgress > 0 && !parentDrawsSelection) {
-            Color selectedBg = scheme().secondaryContainer().copy().alpha((int) (255 * animProgress));
+            Color selectedBg = scheme().secondaryContainer().copy().alpha(animProgress);
             ctx.roundedRect(
                     bounds.x,
                     bounds.y,

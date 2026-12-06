@@ -826,10 +826,7 @@ public class SuperResolutionConfig {
     }
 
     public static boolean isLiquidGlassEnabled() {
-        // A native library without liquid glass draws plain panels; the rest of the UI then uses
-        // the ordinary theme instead of the glass-only dark one.
-        return LIQUID_GLASS_ENABLED.get()
-                && io.homo.superresolution.thirdparty.nanovg.NanoVGContext.isLiquidGlassAvailable();
+        return LIQUID_GLASS_ENABLED.get();
     }
 
     public static void setLiquidGlassEnabled(boolean value) {

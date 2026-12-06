@@ -18,6 +18,9 @@
 
 package io.homo.superresolution.core.gui.widgets.menu;
 
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassColorControls;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassParameters;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassTint;
 import io.homo.superresolution.core.gui.core.backends.render.RenderContext;
 import io.homo.superresolution.core.gui.core.impl.Rectangle;
 import io.homo.superresolution.core.gui.widgets.glass.LiquidGlassStyle;
@@ -32,7 +35,12 @@ public class LiquidGlassMaterialMenuGroup extends MaterialMenuGroup {
     protected void drawBackground(RenderContext ctx, Rectangle bounds, float animatedHeight,
                                   float bottomLeft, float bottomRight, float topLeft, float topRight,
                                   Color backgroundColor) {
-        Rectangle visibleBounds = new Rectangle(bounds.x, bounds.y, bounds.width, animatedHeight);
-        LiquidGlassStyle.drawPanel(ctx, visibleBounds, bottomLeft, bottomRight, topLeft, topRight);
+        ctx.roundedRectLiquidGlass(
+                bounds.x, bounds.y, bounds.width, animatedHeight,
+                bottomLeft, bottomRight, topLeft, topRight,
+                LiquidGlassStyle.getPanelLiquidGlassParameters(),
+                LiquidGlassColorControls.DEFAULT,
+                LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.4f), 0f)
+        );
     }
 }

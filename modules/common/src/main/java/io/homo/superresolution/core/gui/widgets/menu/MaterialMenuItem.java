@@ -192,7 +192,7 @@ public class MaterialMenuItem extends MaterialWidget<MaterialMenuItem> {
         Rectangle bounds = getRawBounds();
 
         if (selectable && animProgress > 0) {
-            int alpha = isDisabled() ? (int) (0.15 * 255) : (int) (animProgress * 0.8f * 255);
+            float alpha = isDisabled() ? 0.15f : animProgress * 0.8f;
             ctx.roundedRect(
                     bounds.x,
                     bounds.y,
@@ -221,7 +221,7 @@ public class MaterialMenuItem extends MaterialWidget<MaterialMenuItem> {
             MaterialSymbol checkIcon = MaterialSymbols.iconCheck();
             float iconCenterX = currentX + size.iconSize() / 2f;
             float iconCenterY = bounds.y + bounds.height / 2f;
-            Color checkIconColor = iconColor.copy().alpha((int) (animProgress * 255));
+            Color checkIconColor = iconColor.copy().alpha(animProgress);
             checkIcon.render(ctx, checkIconColor, size.iconSize(), new Vector2f(iconCenterX, iconCenterY));
         }
 
@@ -232,7 +232,7 @@ public class MaterialMenuItem extends MaterialWidget<MaterialMenuItem> {
             float iconAlpha = 1 - animProgress;
             float iconCenterX = currentX + size.iconSize() / 2f;
             float iconCenterY = bounds.y + bounds.height / 2f;
-            Color userIconColor = iconColor.copy().alpha((int) (iconAlpha * 255));
+            Color userIconColor = iconColor.copy().alpha(iconAlpha);
             userIcon.render(ctx, userIconColor, size.iconSize(), new Vector2f(iconCenterX, iconCenterY));
             if (animProgress < 1) {
                 textX = currentX + size.iconSize() + size.iconTextGap();

@@ -374,7 +374,7 @@ public class MaterialSlider extends MaterialWidget<MaterialSlider> {
     }
 
     protected Color getInactiveTrackColor() {
-        return isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.1)) : scheme().secondaryContainer();
+        return isDisabled() ? scheme().onSurface().copy().alpha(0.1f) : scheme().secondaryContainer();
     }
 
     protected Color getActiveTrackColor() {
@@ -382,7 +382,7 @@ public class MaterialSlider extends MaterialWidget<MaterialSlider> {
     }
 
     protected Color getHandleColor() {
-        return isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38)) : scheme().primary();
+        return isDisabled() ? scheme().onSurface().copy().alpha(0.38f) : scheme().primary();
     }
 
     private void onHover(Vector2f mousePosition, boolean hover) {

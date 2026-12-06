@@ -371,50 +371,50 @@ public class MaterialButton extends MaterialWidget<MaterialButton> {
         switch (style().variant()) {
             case Elevated:
                 colors.coverColor = scheme().primary();
-                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.1f))
+                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha(0.1f)
                         : scheme().surfaceContainerLow();
-                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().primary();
-                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().primary();
                 break;
 
             case Filled:
                 colors.coverColor = scheme().onPrimary();
-                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.1f))
+                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha(0.1f)
                         : scheme().primary();
-                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().onPrimary();
-                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().onPrimary();
                 break;
 
             case Tonal:
                 colors.coverColor = scheme().onSecondaryContainer();
-                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.1f))
+                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha(0.1f)
                         : scheme().secondaryContainer();
-                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().onSecondaryContainer();
-                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().onSecondaryContainer();
                 break;
 
             case Text:
                 colors.coverColor = scheme().primary();
-                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.1f)) : null;
-                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha(0.1f) : null;
+                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().primary();
-                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().primary();
                 break;
 
             case Outlined:
                 colors.coverColor = scheme().onSurfaceVariant();
-                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.1f)) : null;
+                colors.backgroundColor = isDisabled() ? scheme().onSurface().copy().alpha(0.1f) : null;
                 colors.borderColor = scheme().outlineVariant();
-                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.textColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().onSurfaceVariant();
-                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha((int) (255 * 0.38f))
+                colors.iconColor = isDisabled() ? scheme().onSurface().copy().alpha(0.38f)
                         : scheme().onSurfaceVariant();
                 break;
             default:
