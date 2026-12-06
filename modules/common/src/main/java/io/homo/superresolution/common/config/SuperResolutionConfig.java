@@ -37,6 +37,7 @@ import io.homo.superresolution.common.config.enums.CaptureMode;
 import io.homo.superresolution.common.config.enums.InternalTextureFormat;
 import io.homo.superresolution.common.config.special.SpecialConfigs;
 import io.homo.superresolution.api.registry.framegeneration.FrameGenerationGroups;
+import io.homo.superresolution.common.framegeneration.FrameGeneration;
 import io.homo.superresolution.common.framegeneration.FrameGenerationMode;
 import io.homo.superresolution.common.framegeneration.FrameGenerationDescriptions;
 import io.homo.superresolution.common.lowlatency.LowLatency;
@@ -371,17 +372,14 @@ public class SuperResolutionConfig {
 
         FRAME_GENERATION_PROVIDER = builder.defineString(
                 "frame_generation/provider",
-                () -> FrameGenerationDescriptions.AUTO_ID,
-                "DLSS Frame Generation algorithm group. The automatic entry considers every registered group.",
-                // Not checked against the registry: backends register later (and external
-                // ones later still), so an id is only resolved when it is used. An
-                // unknown id falls back to the automatic entry in FrameGeneration.mode().
+                () -> FrameGenerationDescriptions.OFF_ID,
+                "Frame Generation algorithm group. Off disables frame generation.",
                 value -> value != null && !value.isBlank()
         );
 
         FRAME_GENERATION_BACKEND = builder.defineString(
                 "frame_generation/backend",
-                () -> FrameGenerationDescriptions.AUTO_ID,
+                () -> FrameGenerationDescriptions.BACKEND_AUTO_ID,
                 "Concrete DLSS Frame Generation backend preference. Auto keeps the registered backend priority.",
                 value -> value != null && !value.isBlank()
         );
@@ -944,7 +942,7 @@ public class SuperResolutionConfig {
             default -> stored;
         };
         if (!migrated.equals(stored)) {
-            if (FrameGenerationDescriptions.AUTO_ID.equals(FRAME_GENERATION_BACKEND.get())) {
+            if (FrameGenerationDescriptions.BACKEND_AUTO_ID.equals(FRAME_GENERATION_BACKEND.get())) {
                 FRAME_GENERATION_BACKEND.set(
                         "wisteria:ngx".equals(stored)
                                 ? "wisteria:ngx"
@@ -958,31 +956,18 @@ public class SuperResolutionConfig {
 
     public static void setFrameGenerationProvider(String value) {
         FRAME_GENERATION_PROVIDER.set(value);
+        if (FrameGeneration.mode().getGroup() == null) {
+            FrameGeneration.disableFrameGeneration();
+        }
     }
 
     public static String getFrameGenerationBackend() {
-        String stored = FRAME_GENERATION_BACKEND.get();
-        if (!FrameGenerationDescriptions.AUTO_ID.equals(stored)) {
-            return stored;
-        }
-
-        // Preserve configurations written before provider selection was split into an
-        // algorithm group and a concrete backend preference.
-        String legacyProvider = FRAME_GENERATION_PROVIDER.get();
-        String migrated = switch (legacyProvider) {
-            case "superresolution:streamline", "wisteria:streamline" -> "wisteria:streamline";
-            case "wisteria:ngx" -> "wisteria:ngx";
-            default -> stored;
-        };
-        if (!migrated.equals(stored)) {
-            FRAME_GENERATION_BACKEND.set(migrated);
-        }
-        return migrated;
+        return FRAME_GENERATION_BACKEND.get();
     }
 
     public static void setFrameGenerationBackend(String value) {
         FRAME_GENERATION_BACKEND.set(
-                value == null || value.isBlank() ? FrameGenerationDescriptions.AUTO_ID : value
+                value == null || value.isBlank() ? FrameGenerationDescriptions.BACKEND_AUTO_ID : value
         );
     }
 }

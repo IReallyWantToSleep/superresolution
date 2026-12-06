@@ -2,7 +2,7 @@
     "modmenu.nameTranslation.super_resolution": "超級解析度",
     "modmenu.descriptionTranslation.super_resolution": "喵",
     "key.super_resolution.open_config": "開啟設定介面",
-    "superresolution.algorithm.frame_generation.auto": "自動",
+    "superresolution.algorithm.frame_generation.off": "關閉",
     "superresolution.algorithm.frame_generation.dlss": "NVIDIA DLSS Frame Generation",
     "superresolution.algorithm.low_latency.none": "關閉",
     "superresolution.algorithm.low_latency.nv_reflex": "NVIDIA Reflex",

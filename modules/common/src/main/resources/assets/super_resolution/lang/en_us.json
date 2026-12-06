@@ -2,7 +2,7 @@
     "modmenu.nameTranslation.super_resolution": "Super Resolution",
     "modmenu.descriptionTranslation.super_resolution": "Meow",
     "key.super_resolution.open_config": "Open Configuration Screen",
-    "superresolution.algorithm.frame_generation.auto": "Auto",
+    "superresolution.algorithm.frame_generation.off": "Off",
     "superresolution.algorithm.frame_generation.dlss": "NVIDIA DLSS Frame Generation",
     "superresolution.algorithm.low_latency.none": "Off",
     "superresolution.algorithm.low_latency.nv_reflex": "NVIDIA Reflex",

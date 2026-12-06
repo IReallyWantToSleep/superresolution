@@ -28,11 +28,6 @@ import java.util.Objects;
 /**
  * Registry of frame generation backends.
  * <p>
- * Insertion order is meaningful: the automatic entry resolves to the first registered
- * description whose {@link io.homo.superresolution.api.utils.Requirement} passes, so
- * built-ins register most-preferred first. Registration is expected to happen once at
- * startup on a single thread (from {@code FrameGenerationDescriptions}, and from listeners
- * of {@code FrameGenerationRegisterEvent}); this class is not thread-safe.
  */
 public final class FrameGenerationRegistry {
     private static final Map<String, FrameGenerationDescription> descriptions = new Object2ObjectLinkedOpenHashMap<>();

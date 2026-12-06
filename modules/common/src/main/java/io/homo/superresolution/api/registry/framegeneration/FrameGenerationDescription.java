@@ -36,7 +36,7 @@ public final class FrameGenerationDescription {
     private final Component displayName;
     private final Requirement requirement;
     private final Supplier<FrameGenerationProvider> providerFactory;
-    private final boolean automatic;
+    private final boolean algorithmEntry;
     private final @Nullable BackendGroup group;
     private final int priority;
     private final LowLatencyBinding lowLatencyBinding;
@@ -47,8 +47,8 @@ public final class FrameGenerationDescription {
         this.id = Objects.requireNonNull(builder.id, "id cannot be null");
         this.displayName = Objects.requireNonNull(builder.displayName, "displayName cannot be null");
         this.requirement = Objects.requireNonNull(builder.requirement, "requirement cannot be null");
-        this.automatic = builder.automatic;
-        if (!this.automatic) {
+        this.algorithmEntry = builder.algorithmEntry;
+        if (!this.algorithmEntry) {
             Objects.requireNonNull(builder.providerFactory, "providerFactory cannot be null");
         }
         this.providerFactory = builder.providerFactory;
@@ -80,26 +80,18 @@ public final class FrameGenerationDescription {
         return requirement;
     }
 
-    /**
-     * Whether this entry selects a backend rather than being one. The automatic entry
-     * carries no provider: {@code FrameGeneration} resolves it to the first supported
-     * concrete description in registration order.
-     */
-    public boolean isAutomatic() {
-        return automatic;
+    public boolean isAlgorithmEntry() {
+        return algorithmEntry;
     }
 
     public Supplier<FrameGenerationProvider> getProviderFactory() {
         return providerFactory;
     }
 
-    /** Null for the automatic entry, which must be resolved before a provider is built. */
     public FrameGenerationProvider createProvider() {
         return providerFactory == null ? null : providerFactory.get();
     }
 
-    /** Algorithm group this backend belongs to. Null for the automatic entry and for
-     *  backends that opt out of grouping (the UI presents ungrouped backends individually). */
     public @Nullable BackendGroup getGroup() {
         return group;
     }
@@ -143,7 +135,7 @@ public final class FrameGenerationDescription {
         private Component displayName;
         private Requirement requirement = Requirement.nothing();
         private Supplier<FrameGenerationProvider> providerFactory;
-        private boolean automatic;
+        private boolean algorithmEntry;
         private @Nullable BackendGroup group;
         private int priority;
         private LowLatencyBinding lowLatencyBinding = LowLatencyBinding.none();
@@ -171,9 +163,8 @@ public final class FrameGenerationDescription {
             return this;
         }
 
-        /** Marks this as the automatic entry; no provider factory is required. */
-        public Builder automatic() {
-            this.automatic = true;
+        public Builder algorithmEntry() {
+            this.algorithmEntry = true;
             return this;
         }
 

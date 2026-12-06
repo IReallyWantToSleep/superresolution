@@ -471,8 +471,6 @@ public final class GeneralPage implements ConfigPage {
             context.addLabeledOptionGroup(
                     container,
                     Text.translatable("superresolution.screen.config.category.frame_generation"), builder -> {
-                        // Via FrameGeneration so its static initializer has populated the
-                        // registry before the list below is read.
                         FrameGenerationDescription currentProvider = FrameGeneration.mode();
                         List<FrameGenerationDescription> providerEntries = context.frameGenerationProviderEntries();
 
@@ -481,12 +479,15 @@ public final class GeneralPage implements ConfigPage {
                                         currentProvider,
                                         providerEntries.toArray(new FrameGenerationDescription[0]))
                                 .setDescription(Text.translatable("superresolution.screen.config.options.tooltip.frame_generation_provider"))
-                                .setDefaultValue(() -> FrameGenerationRegistry.getDescriptionById(FrameGenerationDescriptions.AUTO_ID))
+                                .setDefaultValue(() -> FrameGenerationRegistry.getDescriptionById(FrameGenerationDescriptions.OFF_ID))
                                 .setNameProvider(d -> d.getDisplayName().getString())
                                 .setValuesSupplier(context::frameGenerationProviderEntries)
                                 .setItemEnableRequirement(context::getFrameGenerationProviderItemRequirement)
-                                .setSaveConsumer((Consumer<FrameGenerationDescription>) description ->
-                                        SuperResolutionConfig.setFrameGenerationProvider(description.getId()))
+                                .setSaveConsumer(description -> {
+                                    SuperResolutionConfig.setFrameGenerationProvider(description.getId());
+                                    context.refreshFrameGenerationOptions();
+                                })
+                                .setRequireRestartGame(true)
                                 .build();
 
                         FrameGenerationMode[] modes = FrameGeneration.availableModes();

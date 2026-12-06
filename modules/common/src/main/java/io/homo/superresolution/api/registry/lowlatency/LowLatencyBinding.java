@@ -28,16 +28,12 @@ import java.util.Objects;
  * named LL backend (Streamline FG requires Streamline Reflex — DLSS-G's present pacing
  * depends on it).
  * <p>
- * {@link Kind#EXCLUDES} means the FG backend must not be paired with the named LL backend
- * (NVNGX FG under the Streamline interposer is untested and disallowed here).
- * <p>
  * {@link Kind#NONE} means no constraint.
  */
 public final class LowLatencyBinding {
     public enum Kind {
         NONE,
-        REQUIRES,
-        EXCLUDES
+        REQUIRES
     }
 
     private static final LowLatencyBinding NONE = new LowLatencyBinding(Kind.NONE, null);
@@ -56,10 +52,6 @@ public final class LowLatencyBinding {
 
     public static LowLatencyBinding requires(String backendId) {
         return new LowLatencyBinding(Kind.REQUIRES, Objects.requireNonNull(backendId));
-    }
-
-    public static LowLatencyBinding excludes(String backendId) {
-        return new LowLatencyBinding(Kind.EXCLUDES, Objects.requireNonNull(backendId));
     }
 
     public Kind getKind() {

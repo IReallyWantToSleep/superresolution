@@ -234,7 +234,6 @@ loom {
             programArguments.add("--graphicsBackend=$graphicsBackend")
 
             programArguments.add("--renderDebugLabels=true")
-            programArguments.add("--vulkanValidation=true")
 
             runDirectory.set(rootProject.file("runs/fabric"))
         }

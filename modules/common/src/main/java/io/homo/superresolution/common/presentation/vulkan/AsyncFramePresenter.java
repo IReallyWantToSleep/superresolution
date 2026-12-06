@@ -32,11 +32,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
-final class AsyncFramePresenter implements AutoCloseable {
-    static final int GENERATION_QUEUE_CAPACITY = CaptureFrameRing.MAX_IN_FLIGHT_FRAMES - 1;
-    static final int MAX_GENERATED_FRAMES = 5;
-    static final int MAX_PRESENTS_PER_BATCH = MAX_GENERATED_FRAMES + 1;
-    static final int PRESENTATION_QUEUE_CAPACITY = MAX_PRESENTS_PER_BATCH;
+public final class AsyncFramePresenter implements AutoCloseable {
+    public static final int GENERATION_QUEUE_CAPACITY = CaptureFrameRing.MAX_IN_FLIGHT_FRAMES - 1;
+    public static final int MAX_GENERATED_FRAMES = 5;
+    public static final int MAX_PRESENTS_PER_BATCH = MAX_GENERATED_FRAMES + 1;
+    public static final int PRESENTATION_QUEUE_CAPACITY = MAX_PRESENTS_PER_BATCH;
     private static final long THREAD_JOIN_TIMEOUT_NANOS = 2_000_000_000L;
 
     final Object stateLock = new Object();
@@ -144,9 +144,6 @@ final class AsyncFramePresenter implements AutoCloseable {
                 "REAL",
                 providerId
         );
-        // The handoff is this frame's in-band Reflex present, as an application's Present call
-        // is under Streamline's pacer. The paced vkQueuePresentKHR happens up to a frame later
-        // and only carries the present id.
         VulkanLowLatency.presentMarker(work.realPresentId(), false, true);
         try {
             framePacingTiming.recordExcludedWait(generationQueue.put(work));
