@@ -45,12 +45,12 @@ public class LiquidGlassTitlePill extends ConfigPageContext.TitlePill {
                         -45f,
                         0.15f,
                         0.8f,
-                        20f,
+                        100f,
                         0.0f,
-                        4f
+                        2f
                 ),
                 LiquidGlassColorControls.DEFAULT,
-                LiquidGlassTint.from(Color.rgba(44, 42, 51, 0.8f), 0f)
+                LiquidGlassTint.from(Color.rgba(30, 30, 30, 0.4f), 0f)
         );
     }
 }

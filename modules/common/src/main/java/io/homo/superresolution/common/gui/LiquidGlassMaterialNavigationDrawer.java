@@ -59,8 +59,8 @@ public class LiquidGlassMaterialNavigationDrawer extends MaterialNavigationDrawe
                         0.8f,
                         0.8f,
                         75f,
-                        0.46f,
-                        5f
+                        0.2f,
+                        0.8f
                 ),
                 LiquidGlassColorControls.DEFAULT,
                 LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.45f), 0f)
@@ -107,7 +107,7 @@ public class LiquidGlassMaterialNavigationDrawer extends MaterialNavigationDrawe
                 selectionBounds.width,
                 selectionBounds.height,
                 selectionBounds.height / 2f,
-                new LiquidGlassParameters(-45f, 0.5f, 0.7f, 100f, 0.70f, 0.5f),
+                new LiquidGlassParameters(-45f, 0.5f, 0.7f, 100f, 0.5f, 2f),
                 LiquidGlassColorControls.DEFAULT,
                 LiquidGlassTint.from(tint,0.0f)
         );

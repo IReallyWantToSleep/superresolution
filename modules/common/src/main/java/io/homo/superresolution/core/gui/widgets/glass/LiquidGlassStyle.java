@@ -27,7 +27,7 @@ public final class LiquidGlassStyle {
                 -45f,
                 0.8f,
                 0.8f,
-                80f,
+                70f,
                 0.0f,
                 0.8f
         );
