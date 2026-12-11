@@ -30,18 +30,16 @@ import net.irisshaders.iris.targets.RenderTarget;
 import net.irisshaders.iris.targets.RenderTargets;
 
 import java.util.function.Function;
-#if MC_VER >= MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.mojang.renderpearl.backend.opengl.GlConst;
-#if IS_VULKAN == 1
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.mojang.renderpearl.backend.vulkan.VulkanConst;
 import io.homo.superresolution.core.RenderSystems;
 import io.homo.superresolution.core.graphics.impl.texture.TextureType;
 import io.homo.superresolution.core.graphics.impl.texture.TextureUsages;
 import io.homo.superresolution.core.graphics.vulkan.VulkanExternalTexture;
-#endif
 import java.util.IdentityHashMap;
 import java.util.Map;
 import static org.lwjgl.vulkan.VK10.VK_IMAGE_LAYOUT_GENERAL;
@@ -57,7 +55,7 @@ public class IrisTextureResolver {
     private static final String NO_HAND_DEPTH_TEX = "noHandDepthtex";
     private static final String NO_TRANSLUCENT_DEPTH_TEX = "noTranslucentDepthtex";
 
-    #if MC_VER >= MC_26_3 && IS_VULKAN == 1
+    #if MC_VER >= MC_26_3
     private static final Map<GpuTextureView, ITexture> borrowedTextures = new IdentityHashMap<>();
 
     public static void reset() {
@@ -106,7 +104,6 @@ public class IrisTextureResolver {
     }
 
     private static ITexture borrowTexture(GpuTextureView view) {
-        #if IS_VULKAN == 1
         if (view instanceof VulkanGpuTextureView vkView) {
             TextureFormat format = TextureFormat.fromVk(VulkanConst.toVk(view.texture().getFormat()));
             return VulkanExternalTexture.fixedLayout(RenderSystems.vulkan().device(),
@@ -114,7 +111,6 @@ public class IrisTextureResolver {
                     view.getWidth(0), view.getHeight(0), view.mipLevels(), VK_IMAGE_LAYOUT_GENERAL,
                     TextureUsages.create().sampler().storage().transferSource().transferDestination());
         }
-        #endif
         if (view.texture() instanceof GlTexture glTexture) {
             TextureFormat format = TextureFormat.fromGl(GlConst.toGlInternalId(glTexture.getFormat()));
             return new GlOnlyNameTexture(() -> format, () -> view.getWidth(0), () -> view.getHeight(0),
@@ -182,7 +178,7 @@ public class IrisTextureResolver {
         );
     }
 
-    #if MC_VER < MC_26_3 || (MC_VER >= MC_26_3 && IS_VULKAN == 0)
+    #if MC_VER < MC_26_3
     public static int getIrisTextureByName(ICompositeRendererAccessor renderer, String name,NamedCompositePass pass,boolean useStageWritesToMain) {
         return resolveTexture(renderer, name,
                 texId -> getCompositeRendererRenderTargets(renderer)
@@ -269,7 +265,7 @@ public class IrisTextureResolver {
         return defaultValue;
     }
 
-    #if IS_VULKAN == 1
+    #if MC_VER >= MC_26_3
     private static int getDepthTexId(ICompositeRendererAccessor renderer) {
         return 0;
     }
@@ -297,33 +293,21 @@ public class IrisTextureResolver {
     #else
     private static int getDepthTexId(ICompositeRendererAccessor renderer) {
         return ((
-                #if MC_VER >= MC_26_3
-                com.mojang.renderpearl.backend.opengl.GlTexture
-                #else
                 com.mojang.blaze3d.opengl.GlTexture
-                #endif
                 ) (renderer)
                 .getRenderTargets().getDepthTexture()).glId();
     }
 
     private static int getNoHandDepthTexId(ICompositeRendererAccessor renderer) {
         return ((
-                #if MC_VER >= MC_26_3
-                com.mojang.renderpearl.backend.opengl.GlTexture
-                #else
                 com.mojang.blaze3d.opengl.GlTexture
-                #endif
                 ) (renderer)
                 .getRenderTargets().getDepthTextureNoHand()).glId();
     }
 
     private static int getNoTranslucentDepthTexId(ICompositeRendererAccessor renderer) {
         return ((
-                #if MC_VER >= MC_26_3
-                com.mojang.renderpearl.backend.opengl.GlTexture
-                #else
                 com.mojang.blaze3d.opengl.GlTexture
-                #endif
                 ) (renderer)
                 .getRenderTargets().getDepthTextureNoTranslucents()).glId();
     }

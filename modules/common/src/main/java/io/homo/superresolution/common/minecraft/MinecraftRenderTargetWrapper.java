@@ -26,7 +26,7 @@ import io.homo.superresolution.core.graphics.impl.texture.TextureFormat;
 import io.homo.superresolution.core.utils.ColorUtil;
 
 import java.util.List;
-#if MC_VER >= MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.mojang.renderpearl.backend.vulkan.VulkanConst;
 import io.homo.superresolution.core.RenderSystems;
@@ -110,7 +110,7 @@ public class MinecraftRenderTargetWrapper implements IBindableFrameBuffer {
 
     @Override
     public void destroy() {
-        #if MC_VER >= MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         if (B3DVulkanBridge.isB3DVulkanBackend()) {
             return;
         }
@@ -157,7 +157,7 @@ public class MinecraftRenderTargetWrapper implements IBindableFrameBuffer {
 
     @Override
     public ITexture getTexture(FrameBufferAttachmentType attachmentType) {
-        #if MC_VER >= MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         if (B3DVulkanBridge.isB3DVulkanBackend()) {
             var view = attachmentType == FrameBufferAttachmentType.Color
                     ? renderTarget.getColorTextureView() : renderTarget.getDepthTextureView();

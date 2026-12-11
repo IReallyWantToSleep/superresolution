@@ -67,7 +67,7 @@ public class GuiScaleManager {
     }
 
     public float dpiScale() {
-        return dpiScale * 1.5f * Math.max(this.userScale,1.0f);
+        return dpiScale * 2f * Math.max(this.userScale,1.0f);
     }
 
     public void setDpiScale(float dpi) {

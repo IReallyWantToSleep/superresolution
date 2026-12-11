@@ -107,7 +107,7 @@ public class LiquidGlassMaterialNavigationDrawer extends MaterialNavigationDrawe
                 selectionBounds.width,
                 selectionBounds.height,
                 selectionBounds.height / 2f,
-                new LiquidGlassParameters(-45f, 0.5f, 0.7f, 70f, 0.73f, 1f),
+                new LiquidGlassParameters(-45f, 0.5f, 0.7f, 100f, 0.70f, 0.5f),
                 LiquidGlassColorControls.DEFAULT,
                 LiquidGlassTint.from(tint,0.0f)
         );

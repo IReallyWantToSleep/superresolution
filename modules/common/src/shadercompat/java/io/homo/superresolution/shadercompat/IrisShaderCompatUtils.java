@@ -93,7 +93,7 @@ public class IrisShaderCompatUtils {
     }
 
     public static boolean isIrisVulkan() {
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         return B3DVulkanBridge.isB3DVulkanBackend();
         #else
         return false;

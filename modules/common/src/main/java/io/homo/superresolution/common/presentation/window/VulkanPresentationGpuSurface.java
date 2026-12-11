@@ -10,7 +10,7 @@
 
 package io.homo.superresolution.common.presentation.window;
 
-#if MC_VER == MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import com.mojang.renderpearl.api.device.GpuSurface;
 import com.mojang.renderpearl.api.device.SurfaceException;
 import com.mojang.renderpearl.api.textures.GpuTextureView;

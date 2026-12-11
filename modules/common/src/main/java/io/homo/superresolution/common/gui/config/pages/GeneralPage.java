@@ -72,7 +72,7 @@ public final class GeneralPage implements ConfigPage {
         if (!B3DVulkanBridge.isB3DVulkanBackend()) {
             return false;
         }
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         return SRWorkModeManager.getProvider(SRWorkModeManager.SHADER_COMPAT) == null;
         #else
         return true;

@@ -10,7 +10,7 @@
 
 package io.homo.superresolution.common.mixin.core;
 
-#if MC_VER == MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanFeature;

@@ -28,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-#if MC_VER == MC_26_3
+#if MC_VER >= MC_26_3
 @Mixin(Minecraft.class)
 public class MinecraftVulkanStreamline {
     @Inject(
@@ -40,11 +40,9 @@ public class MinecraftVulkanStreamline {
             )
     )
     private void loadStreamline(GameConfig gameConfig, CallbackInfo ci){
-        #if IS_VULKAN == 1
         if (PresentationBackendManager.shouldInitializeStreamline() && !Streamline.prepareEarly()) {
             SuperResolution.LOGGER.warn("Streamline is unavailable; falling back to non-Streamline backends.");
         }
-        #endif
     }
 }
 #else

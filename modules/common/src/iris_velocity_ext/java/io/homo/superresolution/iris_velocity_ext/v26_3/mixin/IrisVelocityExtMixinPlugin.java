@@ -41,7 +41,7 @@ public class IrisVelocityExtMixinPlugin implements IMixinConfigPlugin {
         if (Platform.currentPlatform == null || !Platform.currentPlatform.isInstallIris()) {
             return false;
         }
-        #if IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         // TODO: supports iris vulkan
         return false;
         #else

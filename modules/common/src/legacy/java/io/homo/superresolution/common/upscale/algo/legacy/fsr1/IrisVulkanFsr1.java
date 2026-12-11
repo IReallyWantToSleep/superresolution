@@ -1,6 +1,6 @@
 package io.homo.superresolution.common.upscale.algo.legacy.fsr1;
 
-#if MC_VER == MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;

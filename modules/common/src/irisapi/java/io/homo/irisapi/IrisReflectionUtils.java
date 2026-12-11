@@ -90,7 +90,7 @@ public class IrisReflectionUtils {
         }
     }
 
-    #if MC_VER >= MC_26_3 && IS_VULKAN == 1
+    #if MC_VER >= MC_26_3
     public static void setCompositePassReadsFromAlt(Object pass, ImmutableSet<Integer> readsFromAlt) {
         ensureInitialized();
         try {

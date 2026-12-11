@@ -34,11 +34,11 @@ import io.homo.superresolution.api.registry.AlgorithmDescription;
 import io.homo.superresolution.common.SuperResolution;
 import io.homo.superresolution.common.config.SuperResolutionConfig;
 import io.homo.superresolution.common.minecraft.MinecraftUtils;
-#if IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
 import io.homo.superresolution.core.graphics.vulkan.VulkanCommandBuffer;
 #endif
-#if MC_VER == MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.backend.RenderBackend;
 import net.irisshaders.iris.vulkan.VulkanRenderBackend;
@@ -197,7 +197,7 @@ public class IrisShaderCompatUpscaleDispatcher {
         int renderWidth = colorRegion[2];
         int renderHeight = colorRegion[3];
         return new DispatchResource(
-                #if IS_VULKAN == 1
+                #if MC_VER >= MC_26_3
                 AlgorithmManager.getInputApi(),
                 #else
                 SRRenderApiType.OPENGL,
@@ -306,7 +306,7 @@ public class IrisShaderCompatUpscaleDispatcher {
     }
 
     private static void resetBorrowedTextures() {
-        #if IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         if (B3DVulkanBridge.isB3DVulkanBackend()) {
             B3DVulkanBridge.awaitIdle();
         }
@@ -356,7 +356,7 @@ public class IrisShaderCompatUpscaleDispatcher {
 
     public static void dispatchUpscale(ICompositeRendererAccessor compositeRenderer, NamedCompositePass pass) {
         if (!IrisShaderCompatUtils.isUpscaleEnabledForPack()) return;
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         if (B3DVulkanBridge.isB3DVulkanBackend()) {
             B3DVulkanBridge.checkpoint(true, "SR iris sync");
             syncIrisForExternalCommands();
@@ -376,7 +376,7 @@ public class IrisShaderCompatUpscaleDispatcher {
         dispatchConfiguredUpscale(compositeRenderer, pass);
     }
 
-    #if MC_VER == MC_26_3 && IS_VULKAN == 1
+    #if MC_VER >= MC_26_3
     // 直接录制原生命令会绕过 Iris 的 execute 同步钩子。
     private static void syncIrisForExternalCommands() {
         RenderBackend backend = Iris.getRenderBackend();
@@ -428,7 +428,7 @@ public class IrisShaderCompatUpscaleDispatcher {
         }
 
         if (!pass.equals(cachedNamedCompositePass)) {
-            #if IS_VULKAN == 1
+            #if MC_VER >= MC_26_3
             if (!borrowedTexturesReset) {
                 resetBorrowedTextures();
             }
@@ -512,7 +512,7 @@ public class IrisShaderCompatUpscaleDispatcher {
                 lastExposureConfig = exposureConfig;
             }
 
-            #if IS_VULKAN == 0
+            #if MC_VER < MC_26_3
             GlDebug.pushGroup(64108436, "SRUpscale-CopyInput");
             #endif
             // An input that no pre-processing pass reads may be read in place (see updateTexture).
@@ -529,7 +529,7 @@ public class IrisShaderCompatUpscaleDispatcher {
                 exposureTexture.updateTexture(!needsPreProcessExposure);
             }
             updateSupplementalInputTextures(currentConfig, compositeRenderer, pass, needUpdate);
-            #if IS_VULKAN == 0
+            #if MC_VER < MC_26_3
             GlDebug.popGroup();
             #endif
         }
@@ -546,7 +546,7 @@ public class IrisShaderCompatUpscaleDispatcher {
         }
 
         if (processor != null) {
-            #if IS_VULKAN == 1
+            #if MC_VER >= MC_26_3
             if (B3DVulkanBridge.isB3DVulkanBackend()) {
                 B3DVulkanBridge.recordCommands(cb -> {
                     if (needsPreProcessColor) {
@@ -597,7 +597,7 @@ public class IrisShaderCompatUpscaleDispatcher {
             } finally {
                 cb.destroy();
             }
-            #if IS_VULKAN == 1
+            #if MC_VER >= MC_26_3
             }
             #endif
 
@@ -651,7 +651,7 @@ public class IrisShaderCompatUpscaleDispatcher {
         }
         boolean dispatched = frameGenOnly;
         if (!frameGenOnly) {
-            #if IS_VULKAN == 1
+            #if MC_VER >= MC_26_3
             if (B3DVulkanBridge.isB3DVulkanBackend()) {
                 dispatched = SuperResolution.getCurrentAlgorithm().dispatch(dispatchResource);
             } else {
@@ -681,7 +681,7 @@ public class IrisShaderCompatUpscaleDispatcher {
         升采样阶段结束
          */
         if (!frameGenOnly && dispatched) {
-            #if IS_VULKAN == 0
+            #if MC_VER < MC_26_3
             GlDebug.pushGroup(64108436, "SRUpscale-CopyResult");
             ITexture sourceTexture = SuperResolution.getCurrentAlgorithm().getOutputTexture();
             if (outputConfig.enabled) {

@@ -20,6 +20,7 @@ package io.homo.superresolution.core.gui.core;
 
 import io.homo.superresolution.core.gui.MaterialScheme;
 import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassColorControls;
+import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassParameters;
 import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassTint;
 import io.homo.superresolution.core.gui.core.backends.render.RenderContext;
 import io.homo.superresolution.core.gui.core.impl.Rectangle;
@@ -36,9 +37,16 @@ public class LiquidGlassTooltipRenderer extends TooltipRenderer {
                 bounds.width,
                 bounds.height,
                 radius,
-                LiquidGlassStyle.getPanelLiquidGlassParameters(),
+                new LiquidGlassParameters(
+                        45f,
+                        0.8f,
+                        0.8f,
+                        80f,
+                        0.5f,
+                        3f
+                ),
                 LiquidGlassColorControls.DEFAULT,
-                LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.4f), 0f)
+                LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.0f), 0f)
         );
     }
 }

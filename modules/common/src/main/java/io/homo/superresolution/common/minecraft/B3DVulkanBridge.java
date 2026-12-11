@@ -43,7 +43,7 @@ import io.homo.superresolution.core.graphics.impl.command.ICommandBuffer;
 import java.util.function.Consumer;
 
 import java.lang.reflect.Method;
-#if MC_VER == MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.checkpoints.CheckpointExtension;
 import io.homo.superresolution.common.debug.VulkanHangBisect;
@@ -260,7 +260,7 @@ public final class B3DVulkanBridge {
     #endif
 
     public static void awaitIdle() {
-        #if MC_VER >= MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         if (!isB3DVulkanBackend()) {
             return;
         }
@@ -275,7 +275,7 @@ public final class B3DVulkanBridge {
     }
 
     public static void recordCommands(Consumer<ICommandBuffer> recording) {
-        #if MC_VER >= MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         recording.accept(new B3DVulkanCommandBuffer(RenderSystem.getDevice().createCommandEncoder()));
         #else
         throw new UnsupportedOperationException("Minecraft Vulkan recording requires the Vulkan 26.3 configuration");
@@ -290,7 +290,7 @@ public final class B3DVulkanBridge {
      * a no-op off Minecraft's Vulkan backend or with {@code -Dsr.vk.checkpoints=false}.
      */
     public static void checkpoint(boolean begin, String label) {
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         if (!VulkanHangBisect.CHECKPOINTS || !isB3DVulkanBackend()) {
             return;
         }
@@ -308,7 +308,7 @@ public final class B3DVulkanBridge {
      * outside a render pass.
      */
     public static int beginGpuRegion(String name) {
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         VulkanTimestampProfiler profiler = RenderSystems.vulkan().device().timestampProfiler();
         if (profiler == null) {
             return -1;
@@ -325,7 +325,7 @@ public final class B3DVulkanBridge {
      * buffer recorded now, which is a newer one if Minecraft submitted in between.
      */
     public static void endGpuRegion(int slot) {
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         if (slot < 0) {
             return;
         }
@@ -336,7 +336,7 @@ public final class B3DVulkanBridge {
         #endif
     }
 
-    #if MC_VER == MC_26_3 && IS_VULKAN == 1
+    #if MC_VER >= MC_26_3
     public static void memoryBarrier() {
         var encoder = (VulkanCommandEncoderAccessor) createCommandEncoder();
         try (var stack = MemoryStack.stackPush()) {
@@ -347,7 +347,7 @@ public final class B3DVulkanBridge {
 
     /** Queues a GPU wait before subsequently recorded commands. Render thread only. */
     public static void waitSemaphore(long semaphore, long value) {
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         var encoder = (VulkanCommandEncoder) createCommandEncoder();
         encoder.waitSemaphore(semaphore, value, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
         #else
@@ -357,7 +357,7 @@ public final class B3DVulkanBridge {
 
     /** Signals after the current recording and submits it. Render thread only. */
     public static void submitSignalingSemaphore(long semaphore, long value) {
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         var encoder = (VulkanCommandEncoder) createCommandEncoder();
         encoder.signalSemaphore(semaphore, value, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
         encoder.submit();
@@ -367,7 +367,7 @@ public final class B3DVulkanBridge {
     }
 
     public static CommandCompletion captureCompletion() {
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         var encoder = (VulkanCommandEncoder) createCommandEncoder();
         var timeline = (VulkanCommandEncoderAccessor) encoder;
         return new CommandCompletion(encoder::submit, vkDevice(),
@@ -382,7 +382,7 @@ public final class B3DVulkanBridge {
      * thread, right after Minecraft submitted. Null off the Vulkan 26.3 configuration.
      */
     public static long[] minecraftSubmitTimeline() {
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         var timeline = (VulkanCommandEncoderAccessor) createCommandEncoder();
         return new long[]{timeline.submitSemaphore(), timeline.currentSubmitIndex() - 1L};
         #else
@@ -396,7 +396,7 @@ public final class B3DVulkanBridge {
      * that the driver has not marked lost yet, too.
      */
     public static String gpuCheckpointReport() {
-        #if MC_VER == MC_26_3 && IS_VULKAN == 1
+        #if MC_VER >= MC_26_3
         Object backend = backend();
         if (!(backend instanceof com.mojang.renderpearl.backend.vulkan.VulkanDevice device)) {
             return "(not Minecraft's Vulkan backend)";

@@ -216,7 +216,7 @@ testSourceSet.annotationProcessorPath += mainSourceSet.annotationProcessorPath
 testSourceSet.compileClasspath += mainSourceSet.compileClasspath
 testSourceSet.runtimeClasspath += mainSourceSet.compileClasspath
 val irisapiSourceSet = sourceSets.maybeCreate("irisapi")
-if (gradle.extensions.extraProperties["isVulkan"] == true) {
+if (MinecraftVersion.of(versionConfig.common.minecraftVersion) >= MinecraftVersion.of("26.3")) {
     dependencies.add(irisapiSourceSet.compileOnlyConfigurationName, "io.github.llamalad7:mixinextras-common:0.5.0")
 }
 val sharedSourceSet = sourceSets.maybeCreate("shared")

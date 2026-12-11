@@ -10,7 +10,7 @@
 
 package io.homo.superresolution.common.mixin.presentation.v26_3;
 
-#if MC_VER == MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import com.mojang.renderpearl.backend.api.GpuSurfaceBackend;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import io.homo.superresolution.common.presentation.PresentationBackendManager;

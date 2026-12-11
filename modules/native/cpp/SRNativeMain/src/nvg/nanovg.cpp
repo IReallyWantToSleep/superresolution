@@ -2573,7 +2573,7 @@ float nvgText(NVGcontext *ctx, float x, float y, const char *string, const char 
     FONStextIter iter, prevIter;
     FONSquad q;
     NVGvertex *verts;
-    float fontScale = ctx->devicePxRatio; // 保持字形图集尺寸稳定，避免缩放动画期间重采样抖动
+    float fontScale = ctx->devicePxRatio;
     float invscale = 1.0f / fontScale;
     int cverts = 0;
     int nverts = 0;

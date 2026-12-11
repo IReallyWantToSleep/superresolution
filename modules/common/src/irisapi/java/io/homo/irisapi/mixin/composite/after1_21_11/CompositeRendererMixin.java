@@ -22,7 +22,7 @@ import io.homo.irisapi.*;
 import net.irisshaders.iris.pipeline.CompositeRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 
-#if MC_VER >= MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.UnmodifiableIterator;
@@ -41,19 +41,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 import org.spongepowered.asm.mixin.Final;
 import com.google.common.collect.ImmutableList;
-#if MC_VER >= MC_26_3
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-#else
 import com.mojang.blaze3d.buffers.GpuBuffer;
-#endif
 import com.mojang.blaze3d.pipeline.RenderTarget;
 #if MC_VER > MC_26_1_2
 
-#if MC_VER >= MC_26_3
-import com.mojang.renderpearl.api.pipeline.IndexType;
-#else
 import com.mojang.blaze3d.IndexType;
-#endif
 
 #else
 import com.mojang.blaze3d.vertex.VertexFormat.IndexType;
@@ -63,7 +55,7 @@ import io.homo.irisapi.handlers.IrisRenderingPipelineHandler;
 #endif
 @Mixin(CompositeRenderer.class)
 public class CompositeRendererMixin {
-    #if MC_VER >= MC_26_3 && IS_VULKAN == 1
+    #if MC_VER >= MC_26_3
     @ModifyArg(method = "<init>", at = @At(value = "INVOKE", target = "Lcom/google/common/collect/ImmutableList$Builder;add(Ljava/lang/Object;)Lcom/google/common/collect/ImmutableList$Builder;", ordinal = 0), index = 0, remap = false)
     private Object superresolution$recordComputeOnlyReadTargets(Object pass, @Local(ordinal = 0) ImmutableSet<Integer> readsFromAlt) {
         IrisReflectionUtils.setCompositePassReadsFromAlt(pass, readsFromAlt);

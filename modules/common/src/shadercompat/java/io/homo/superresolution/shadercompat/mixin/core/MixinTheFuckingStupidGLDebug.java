@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#if IS_VULKAN == 0
+#if MC_VER < MC_26_3
 package io.homo.superresolution.shadercompat.mixin.core;
 
 import net.irisshaders.iris.gl.GLDebug;

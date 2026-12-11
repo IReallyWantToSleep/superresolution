@@ -111,7 +111,7 @@ public abstract class NanoVGScreen<T> extends WidgetEventScreen<T> {
             GL41.glBindSampler(0, 0);
             boolean frameBegun = false;
             try {
-                nvg.begin(true);
+                nvg.begin(true,scaleManager);
                 if (NanoVGBackend.USE_RHI) {
                     NanoVGRhiBridge.setTargetFramebuffer(nvg.frameBuffer);
                 }
@@ -151,7 +151,7 @@ public abstract class NanoVGScreen<T> extends WidgetEventScreen<T> {
         scaleManager.update();
         boolean frameBegun = false;
         try {
-            nvg.beginB3DVulkan(target);
+            nvg.beginB3DVulkan(target,scaleManager);
             frameBegun = true;
             nvg.resetGlobalTransform();
             nvg.resetTransform();

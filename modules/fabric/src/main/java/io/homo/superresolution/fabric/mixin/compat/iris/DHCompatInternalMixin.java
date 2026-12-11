@@ -19,7 +19,7 @@
 package io.homo.superresolution.fabric.mixin.compat.iris;
 
 import io.homo.superresolution.common.compat.iris.IrisFramebufferUtils;
-#if IS_VULKAN == 0
+#if MC_VER < MC_26_3
 import net.irisshaders.iris.compat.dh.DHCompatInternal;
 import net.irisshaders.iris.gl.framebuffer.GlFramebuffer;
 #endif
@@ -30,7 +30,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-#if IS_VULKAN == 0
+#if MC_VER < MC_26_3
 @Mixin(value = DHCompatInternal.class, remap = false)
 public class DHCompatInternalMixin {
     @Shadow

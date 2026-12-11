@@ -23,7 +23,7 @@ import com.google.common.collect.ImmutableSet;
 import io.homo.irisapi.mixin.composite.CompositeRendererAccessor;
 import io.homo.irisapi.mixin.composite.IrisRenderingPipelineAccessor;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
-#if IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import net.irisshaders.iris.targets.CustomImage;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 #else
@@ -95,7 +95,7 @@ public class CompositeRendererAccessorImpl_After1201 implements ICompositeRender
     @Override
     public void setPipeline(WorldRenderingPipeline pipeline) {
         ((CompositeRendererAccessor)compositeRenderer).sr_irisapi$setPipeline(
-                #if IS_VULKAN == 1
+                #if MC_VER >= MC_26_3
                 (IrisRenderingPipeline)
                 #endif
                 pipeline);
@@ -163,7 +163,7 @@ public class CompositeRendererAccessorImpl_After1201 implements ICompositeRender
 
     @Override
     public Set<
-            #if IS_VULKAN == 1
+            #if MC_VER >= MC_26_3
             CustomImage
             #else
             GlImage
@@ -174,7 +174,7 @@ public class CompositeRendererAccessorImpl_After1201 implements ICompositeRender
 
     @Override
     public void setCustomImages(Set<
-            #if IS_VULKAN == 1
+            #if MC_VER >= MC_26_3
             CustomImage
             #else
             GlImage

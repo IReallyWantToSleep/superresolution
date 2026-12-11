@@ -6,7 +6,9 @@
         "minecraft_version": "26.3",
         "parchment_version": null,
         "platforms": [
-            "fabric"        ],
+            "fabric",
+            "neoforge"
+        ],
         "lwjgl_version": "3.4.3",
         "architectury_api_version": null,
         "neoforge": {
@@ -27,8 +29,12 @@
         "dependencies": {
             "modrinth": [
                 {
+                    "name": "iris",
+                    "version": "1.12.3+26.3-fabric"
+                },
+                {
                     "name": "sodium",
-                    "version": "0.9.4-beta.2+mc26.3"
+                    "version": "0.9.4+mc26.3"
                 },
                 {
                     "name": "spark",
@@ -41,9 +47,6 @@
                 }
             ],
             "local": [
-                {
-                    "name": "iris_263_vk"
-                }
             ]
         },
         "modmenu_version": "21.0.0"
@@ -53,12 +56,16 @@
         "dependencies": {
             "modrinth": [
                 {
+                    "name": "iris",
+                    "version": "1.12.3+26.3-neoforge"
+                },
+                {
                     "name": "spark",
                     "version": "1.10.187-neoforge"
                 },
                 {
                     "name": "sodium",
-                    "version": "0.9.4-beta.2+mc26.3"
+                    "version": "0.9.4+mc26.3"
                 },
                 {
                     "name": "distanthorizons",

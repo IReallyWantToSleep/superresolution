@@ -38,9 +38,16 @@ public class LiquidGlassMaterialMenuGroup extends MaterialMenuGroup {
         ctx.roundedRectLiquidGlass(
                 bounds.x, bounds.y, bounds.width, animatedHeight,
                 bottomLeft, bottomRight, topLeft, topRight,
-                LiquidGlassStyle.getPanelLiquidGlassParameters(),
+                new LiquidGlassParameters(
+                        45f,
+                        0.8f,
+                        0.6f,
+                        60f,
+                        0.3f,
+                        1f
+                ),
                 LiquidGlassColorControls.DEFAULT,
-                LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.4f), 0f)
+                LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.1f), 0f)
         );
     }
 }

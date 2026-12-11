@@ -16,7 +16,7 @@ import io.homo.superresolution.api.utils.Requirement;
 import io.homo.superresolution.api.SuperResolutionAPI;
 import io.homo.superresolution.common.upscale.algo.legacy.anime4k.Anime4K;
 import io.homo.superresolution.common.upscale.algo.legacy.fsr1.FSR1;
-#if MC_VER == MC_26_3 && IS_VULKAN == 1
+#if MC_VER >= MC_26_3
 import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
 import io.homo.superresolution.common.upscale.algo.legacy.fsr1.IrisVulkanFsr1;
 import static io.homo.superresolution.srapi.SRRenderApiType.OPENGL;
@@ -35,7 +35,7 @@ public final class HackAlgorithmDescriptions {
             .briefName("AMD FSR 1")
             .codeName("fsr1")
             .displayName("AMD FidelityFX Super Resolution 1")
-            #if MC_VER == MC_26_3 && IS_VULKAN == 1
+            #if MC_VER >= MC_26_3
             .graphicsPath(OPENGL, OPENGL)
             .graphicsPath(VULKAN, VULKAN)
             .factory(() -> B3DVulkanBridge.isB3DVulkanBackend() ? new IrisVulkanFsr1() : new FSR1())
@@ -44,7 +44,7 @@ public final class HackAlgorithmDescriptions {
                     Requirement.nothing()
                             .glMajorVersion(4)
                             .glMinorVersion(3)
-                            #if MC_VER == MC_26_3 && IS_VULKAN == 1
+                            #if MC_VER >= MC_26_3
                             .isTrue(() -> B3DVulkanBridge.isB3DVulkanBackend() || (!Gl.isLegacy() && Gl.isSupportDSA()))
                             #else
                             .isFalse(Gl::isLegacy)

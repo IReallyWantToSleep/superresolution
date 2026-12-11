@@ -422,7 +422,7 @@ public class SuperResolutionConfig {
     }
 
     public static boolean isIrisExtensionEnabledAtStartup() {
-        #if MC_VER > MC_1_21_11 && IS_VULKAN == 0
+        #if MC_VER > MC_1_21_11 && MC_VER < MC_26_3
         return startupOptionsFrozen && irisExtensionStartup;
         #else
         return false;
@@ -447,7 +447,7 @@ public class SuperResolutionConfig {
 
     public static AlgorithmDescription<?> getDefaultAlgorithm() {
         if (B3DVulkanBridge.isB3DVulkanBackend()) {
-            #if MC_VER == MC_26_3 && IS_VULKAN == 1
+            #if MC_VER >= MC_26_3
             AlgorithmDescription<?> spatial = AlgorithmRegistry.getDescriptionByID("fsr1");
             if (spatial != null && Platform.currentPlatform.isInstallIris()) return spatial;
             #endif

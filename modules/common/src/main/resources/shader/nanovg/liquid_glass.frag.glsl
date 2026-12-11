@@ -153,9 +153,14 @@ vec4 shade(vec2 p, float d, vec2 g, float t, float pulse, float coverage) {
 
     float inward = max(-d, 0.0);
     float band = clamp(inward / max(bezelWidth, 1.0), 0.0, 1.0);
-    float u = 1.0 - band;
+    // 所有圆角共用最小 extent，让折射在中轴前归零且不引入半区接缝。
+    float cornerRadius = max(min(min(radii.x, radii.y), min(radii.z, radii.w)), 0.5);
+    float cornerExtent = cornerRadius * (1.0 - inversesqrt(2.0)) / (1.0 - pow(2.0, -1.0 / 2.5));
+    cornerExtent = min(cornerExtent, max(min(shapeSize.x, shapeSize.y) * 0.5, 0.5));
+    float refractionWidth = min(bezelWidth, cornerExtent);
+    float u = 1.0 - clamp(inward / refractionWidth, 0.0, 1.0);
     float u2 = u * u;
-    float slope = inward <= bezelWidth
+    float slope = inward <= refractionWidth
     ? min(2.0 * u2 * u / sqrt(max(1.0 - u2 * u2, kEpsilon)), kMaxSlope)
     : 0.0;
     vec3 normal = normalize(vec3(g * slope, 1.0));

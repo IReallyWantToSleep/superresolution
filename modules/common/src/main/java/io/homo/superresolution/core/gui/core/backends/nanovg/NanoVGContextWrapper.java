@@ -30,6 +30,7 @@ import io.homo.superresolution.core.graphics.opengl.Gl;
 import io.homo.superresolution.core.graphics.opengl.GlStates;
 import io.homo.superresolution.core.graphics.opengl.framebuffer.GlFrameBuffer;
 import io.homo.superresolution.core.gui.core.backends.interfaces.Transform;
+import io.homo.superresolution.core.gui.core.backends.render.GuiScaleManager;
 import io.homo.superresolution.core.utils.Color;
 import io.homo.superresolution.core.utils.UIScalingCalculator;
 import io.homo.superresolution.core.gui.b3d.B3DGuiVulkanTarget;
@@ -104,7 +105,7 @@ public class NanoVGContextWrapper {
         this.globalScale = globalScale;
     }
 
-    public void begin(boolean copyMinecraftFbo) {
+    public void begin(boolean copyMinecraftFbo, GuiScaleManager scaleManager) {
         if (frameBuffer == null) {
             throw new IllegalStateException("OpenGL NanoVG framebuffer is not available in b3d Vulkan mode");
         }
@@ -136,8 +137,8 @@ public class NanoVGContextWrapper {
                 GL_COLOR_BUFFER_BIT,
                 GL_LINEAR
         );
-        globalScale = (float) Math.max(UIScalingCalculator.calculateUIScaling((int) screenSize.x, (int) screenSize.y, 1.2f), 1);
-        devicePixelRatio = globalScale * 1.2f;
+        globalScale = scaleManager.guiScale();
+        devicePixelRatio = scaleManager.dpiScale();
         rawContext.beginFrame(
                 screenSize.x,
                 screenSize.y,
@@ -148,10 +149,10 @@ public class NanoVGContextWrapper {
     }
 
     #if MC_VER >= MC_26_2
-    public void beginB3DVulkan(B3DGuiVulkanTarget target) {
+    public void beginB3DVulkan(B3DGuiVulkanTarget target, GuiScaleManager scaleManager) {
         Vector2f screenSize = MinecraftWindow.getWindowSize();
-        globalScale = (float) Math.max(UIScalingCalculator.calculateUIScaling((int) screenSize.x, (int) screenSize.y, 1.2f), 1);
-        devicePixelRatio = globalScale * 1.2f;
+        globalScale = scaleManager.guiScale();
+        devicePixelRatio = scaleManager.dpiScale();
         rawContext.beginFrame(
                 screenSize.x,
                 screenSize.y,

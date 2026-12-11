@@ -47,7 +47,7 @@ public final class SRWorkModeManager {
             return;
         }
         bootstrapped = true;
-#if IS_VULKAN == 0
+#if MC_VER < MC_26_3
         if (B3DVulkanBridge.isB3DVulkanBackend()) {
             return;
         }
