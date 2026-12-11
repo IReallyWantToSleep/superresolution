@@ -30,14 +30,14 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = ShaderCreator.class, remap = false)
 public class ShaderCreatorLinkMixin {
-    @Redirect(method = "link", at = @At(value = "INVOKE", target = "Lnet/irisshaders/iris/pipeline/programs/VertexFormatExtension;bindAttributesIris(ZI)V"))
-    private static void irisExt$bindVelocity(VertexFormatExtension instance, boolean isFallback, int programId) {
-        instance.bindAttributesIris(isFallback, programId);
-        if (!SuperResolutionConfig.isIrisExtensionEnabledAtStartup()) {
-            return;
-        }
-        if (instance == IrisExtVertexFormats.ENTITY_VELOCITY || instance == IrisVertexFormats.ENTITY) {
-            GL20C.glBindAttribLocation(programId, IrisExtVertexFormats.velocityAttributeLocation(), "at_velocity");
-        }
-    }
+    //@Redirect(method = "link", at = @At(value = "INVOKE", target = "Lnet/irisshaders/iris/pipeline/programs/VertexFormatExtension;bindAttributesIris(ZI)V"))
+    //private static void irisExt$bindVelocity(VertexFormatExtension instance, boolean isFallback, int programId) {
+    //    instance.bindAttributesIris(isFallback, programId);
+    //    if (!SuperResolutionConfig.isIrisExtensionEnabledAtStartup()) {
+    //        return;
+    //    }
+    //    if (instance == IrisExtVertexFormats.ENTITY_VELOCITY || instance == IrisVertexFormats.ENTITY) {
+    //        GL20C.glBindAttribLocation(programId, IrisExtVertexFormats.velocityAttributeLocation(), "at_velocity");
+    //    }
+    //}
 }

@@ -413,7 +413,7 @@ public class SuperResolutionConfig {
     }
 
     public static boolean isIrisExtensionEnabledAtStartup() {
-        #if MC_VER > MC_1_21_11 && MC_VER < MC_26_3
+        #if MC_VER > MC_1_21_11
         return startupOptionsFrozen && irisExtensionStartup;
         #else
         return false;

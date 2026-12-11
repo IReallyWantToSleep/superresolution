@@ -31,30 +31,29 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 @Mixin(value = BufferBuilder.class, priority = 1100)
 public abstract class BufferBuilderFormatMixin {
-    @Shadow
-    private boolean extending;
-
-    @Shadow
-    private boolean injectNormalAndUV1;
-    @ModifyVariable(
-            method = "<init>",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lcom/mojang/renderpearl/api/vertex/VertexFormat;contains(Ljava/lang/String;)Z"
-            ),
-            argsOnly = true
-    )
-    private VertexFormat irisExt$extendFormat(VertexFormat format) {
-        if (!SuperResolutionConfig.isIrisExtensionEnabledAtStartup()) {
-            return format;
-        }
-        if (format == DefaultVertexFormat.ENTITY
-                || format == IrisVertexFormats.ENTITY
-                || format == IrisExtVertexFormats.ENTITY_VELOCITY) {
-            this.extending = true;
-            this.injectNormalAndUV1 = false;
-            return IrisExtVertexFormats.ENTITY_VELOCITY;
-        }
-        return format;
-    }
+    //@Shadow
+    //private boolean extending;
+    //@Shadow
+    //private boolean injectNormalAndUV1;
+    //@ModifyVariable(
+    //        method = "<init>",
+    //        at = @At(
+    //                value = "INVOKE",
+    //                target = "Lcom/mojang/renderpearl/api/vertex/VertexFormat;contains(Ljava/lang/String;)Z"
+    //        ),
+    //        argsOnly = true
+    //)
+    //private VertexFormat irisExt$extendFormat(VertexFormat format) {
+    //    if (!SuperResolutionConfig.isIrisExtensionEnabledAtStartup()) {
+    //        return format;
+    //    }
+    //    if (format == DefaultVertexFormat.ENTITY
+    //            || format == IrisVertexFormats.ENTITY
+    //            || format == IrisExtVertexFormats.ENTITY_VELOCITY) {
+    //        this.extending = true;
+    //        this.injectNormalAndUV1 = false;
+    //        return IrisExtVertexFormats.ENTITY_VELOCITY;
+    //    }
+    //    return format;
+    //}
 }

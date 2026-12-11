@@ -41,15 +41,15 @@ public class IrisVelocityExtMixinPlugin implements IMixinConfigPlugin {
         if (Platform.currentPlatform == null || !Platform.currentPlatform.isInstallIris()) {
             return false;
         }
-        #if MC_VER >= MC_26_3
-        // TODO: supports iris vulkan
-        return false;
-        #else
+        //#if MC_VER >= MC_26_3
+        //// TODO: supports iris vulkan
+        //return false;
+        //#else
         if (mixinClassName.equals("io.homo.superresolution.iris_velocity_ext.v26_3.mixin.compat.EMFModelPartTransformVelocityMixin")) {
             return Platform.currentPlatform.isModLoaded("entity_model_features");
         }
         return true;
-        #endif
+        //#endif
     }
 
     @Override
