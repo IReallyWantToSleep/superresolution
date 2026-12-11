@@ -24,20 +24,15 @@ import io.homo.superresolution.api.event.AlgorithmDispatchEvent;
 import io.homo.superresolution.api.event.AlgorithmDispatchFinishEvent;
 import io.homo.superresolution.common.SuperResolution;
 import io.homo.superresolution.common.config.SuperResolutionConfig;
-import io.homo.superresolution.common.config.enums.CaptureMode;
 import io.homo.superresolution.common.debug.imgui.ImGuiDebugContext;
 import io.homo.superresolution.common.minecraft.*;
-import io.homo.superresolution.api.platform.Platform;
 import io.homo.superresolution.common.perf.PerformanceTracker;
 import io.homo.superresolution.core.RenderSystems;
 import io.homo.superresolution.core.graphics.impl.CopyOperation;
-import io.homo.superresolution.core.graphics.impl.command.ICommandBuffer;
 import io.homo.superresolution.core.graphics.impl.framebuffer.IBindableFrameBuffer;
 import io.homo.superresolution.core.graphics.impl.texture.*;
-import io.homo.superresolution.core.graphics.opengl.Gl;
 import io.homo.superresolution.core.graphics.opengl.GlDebug;
 import io.homo.superresolution.core.graphics.opengl.GlState;
-import io.homo.superresolution.core.graphics.opengl.GlStates;
 import io.homo.superresolution.core.graphics.impl.framebuffer.FrameBufferAttachmentType;
 import io.homo.superresolution.core.graphics.impl.framebuffer.FramebufferDescription;
 import io.homo.superresolution.core.graphics.impl.framebuffer.IFrameBuffer;
@@ -196,17 +191,11 @@ public class MinecraftRenderHandler implements IMinecraftRenderHandler {
     }
 
     private boolean checkRenderWorldCallPos(CallType type) {
-        return switch (SuperResolutionConfig.getCaptureMode()) {
-            case A, C -> type == CallType.GAME_RENDERER;
-            case B -> type == CallType.LEVEL_RENDERER;
-        };
+        return type == CallType.GAME_RENDERER;
     }
 
     private boolean checkRenderHandCallPos() {
-        return switch (SuperResolutionConfig.getCaptureMode()) {
-            case A, B -> false;
-            case C -> true;
-        } && !Platform.currentPlatform.iris().isShaderPackInUse();
+        return false;
     }
 
     public void onRenderWorldBegin(CallType type) {
@@ -333,12 +322,6 @@ public class MinecraftRenderHandler implements IMinecraftRenderHandler {
                     }
                     GlDebug.popGroup();
                 }
-
-                if (SuperResolutionConfig.getCaptureMode() == CaptureMode.C && !Platform.currentPlatform.iris().isShaderPackInUse()) {
-                    GlDebug.pushGroup(0x7190005, "Blit Hand Render Target");
-                    blitHandRenderTarget();
-                    GlDebug.popGroup();
-                }
             }
         }
 
@@ -370,7 +353,7 @@ public class MinecraftRenderHandler implements IMinecraftRenderHandler {
 
     public void callOnRenderTargets(Consumer<IFrameBuffer> callback) {
         renderTargets.forEach(((minecraftRenderTargetType, renderTarget) -> {
-            if (renderTarget != null && minecraftRenderTargetType != MinecraftRenderTargetType.HAND) {
+            if (renderTarget != null) {
                 callback.accept(renderTarget);
             }
         }));
@@ -418,10 +401,6 @@ public class MinecraftRenderHandler implements IMinecraftRenderHandler {
                     }
                 }, true
         );
-        IFrameBuffer handRenderTarget = getRenderTarget(MinecraftRenderTargetType.HAND);
-        if (handRenderTarget != null && (handRenderTarget.getWidth() != screenWidth || handRenderTarget.getHeight() != screenHeight)) {
-            resizeRenderTarget(handRenderTarget, screenWidth, screenHeight);
-        }
 
         if (colorTexture.getWidth() != renderWidth || colorTexture.getHeight() != renderHeight) {
             TextureDescription colorDesc = colorTexture.getTextureDescription().withSize(renderWidth, renderHeight);
@@ -442,42 +421,10 @@ public class MinecraftRenderHandler implements IMinecraftRenderHandler {
     }
 
     public void onRenderHandBegin() {
-        if (!initialized) {
-            return;
-        }
-        if (!checkRenderHandCallPos()) {
-            return;
-        }
-        GlStates.save("hand");
-        RenderHandlerManager.setClientRenderTarget(getRenderTarget(MinecraftRenderTargetType.HAND).asMcRenderTarget());
-        getRenderTarget(MinecraftRenderTargetType.HAND).clearFrameBuffer();
-        getRenderTarget(MinecraftRenderTargetType.HAND).bind(FrameBufferBindPoint.All);
-    }
 
-    public void blitHandRenderTarget() {
-        if (!initialized) {
-            return;
-        }
-        glEnable(GL_BLEND);
-        callOnRenderTarget(MinecraftRenderTargetType.HAND, (renderTarget -> GlTexture2D.blitToScreen(
-                RenderHandlerManager.getScreenWidth(),
-                RenderHandlerManager.getScreenHeight(),
-                RenderHandlerManager.getScreenWidth(),
-                RenderHandlerManager.getScreenHeight(),
-                renderTarget.getTexture(FrameBufferAttachmentType.Color)
-        )));
-        glDisable(GL_BLEND);
     }
 
     public void onRenderHandEnd() {
-        if (!initialized) {
-            return;
-        }
-        if (!checkRenderHandCallPos()) {
-            return;
-        }
-        RenderHandlerManager.setClientRenderTarget(renderTarget.asMcRenderTarget());
-        GlStates.pop("hand").restore();
     }
 
     @Override
@@ -495,7 +442,6 @@ public class MinecraftRenderHandler implements IMinecraftRenderHandler {
         if (!initialized) {
             return;
         }
-        //还原RenderTarget
         RenderHandlerManager.setClientRenderTarget(RenderHandlerManager.getOriginRenderTarget().asMcRenderTarget());
         colorTexture.destroy();
         depthTexture.destroy();
@@ -517,7 +463,6 @@ public class MinecraftRenderHandler implements IMinecraftRenderHandler {
     public void renderImGuiDebug(ImGuiDebugContext ctx) {
         ctx.property("Initialized", initialized);
         ctx.property("Render Target Replacement", SuperResolutionConfig.isEnableUpscale());
-        ctx.property("Capture Mode", SuperResolutionConfig.getCaptureMode());
         ctx.property("Render Targets Cached", renderTargets.size());
     }
 

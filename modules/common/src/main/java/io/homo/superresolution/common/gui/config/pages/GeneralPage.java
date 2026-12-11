@@ -25,7 +25,6 @@ import io.homo.superresolution.api.registry.BackendGroup;
 import io.homo.superresolution.api.registry.lowlatency.LowLatencyGroups;
 import io.homo.superresolution.api.registry.ExtraResource;
 import io.homo.superresolution.common.config.SuperResolutionConfig;
-import io.homo.superresolution.common.config.enums.CaptureMode;
 import io.homo.superresolution.common.framegeneration.FrameGeneration;
 import io.homo.superresolution.common.framegeneration.FrameGenerationDescriptions;
 import io.homo.superresolution.api.registry.framegeneration.FrameGenerationDescription;
@@ -534,14 +533,6 @@ public final class GeneralPage implements ConfigPage {
                 container,
                 Text.translatable("superresolution.screen.config.category.other"),
                 builder -> {
-                    builder.enumSelectorOption(
-                                    Text.translatable("superresolution.screen.config.options.label.capture_mode"),
-                                    CaptureMode.class,
-                                    SuperResolutionConfig.getCaptureMode())
-                            .setDefaultValue(CaptureMode.A)
-                            .setEnumNameProvider(mode -> mode.name())
-                            .setSaveConsumer(SuperResolutionConfig::setCaptureMode)
-                            .build();
                     builder.booleanOption(
                                     Text.translatable("superresolution.screen.config.options.label.pause_game_on_gui"),
                                     SuperResolutionConfig.isPauseGameOnGui())

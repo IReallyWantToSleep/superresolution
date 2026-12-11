@@ -298,7 +298,7 @@ public class ShaderCompatHandler implements IMinecraftRenderHandler {
 
     public void callOnRenderTargets(Consumer<IFrameBuffer> callback) {
         renderTargets.forEach(((minecraftRenderTargetType, renderTarget) -> {
-            if (renderTarget != null && minecraftRenderTargetType != MinecraftRenderTargetType.HAND) {
+            if (renderTarget != null) {
                 callback.accept(renderTarget);
             }
         }));
@@ -318,12 +318,6 @@ public class ShaderCompatHandler implements IMinecraftRenderHandler {
                     }
                 }
         );
-        IFrameBuffer handRenderTarget = getRenderTarget(MinecraftRenderTargetType.HAND);
-        if (handRenderTarget != null && (handRenderTarget.getWidth() != screenWidth || handRenderTarget.getHeight() != screenHeight)) {
-            if (handRenderTarget instanceof GlFrameBuffer glFbo) {
-                glFbo.resizeFrameBuffer(screenWidth, screenHeight);
-            }
-        }
     }
 
     public IBindableFrameBuffer getRenderTarget(MinecraftRenderTargetType type) {

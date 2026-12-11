@@ -33,7 +33,6 @@ import io.homo.superresolution.api.platform.Platform;
 import io.homo.superresolution.api.registry.AlgorithmDescription;
 import io.homo.superresolution.api.registry.AlgorithmRegistry;
 import io.homo.superresolution.common.SuperResolution;
-import io.homo.superresolution.common.config.enums.CaptureMode;
 import io.homo.superresolution.common.config.enums.InternalTextureFormat;
 import io.homo.superresolution.common.config.special.SpecialConfigs;
 import io.homo.superresolution.api.registry.framegeneration.FrameGenerationGroups;
@@ -74,7 +73,6 @@ public class SuperResolutionConfig {
     public static final FloatValue UPSCALE_RATIO;
     public static final StringValue UPSCALE_ALGO;
     public static final FloatValue SHARPNESS;
-    public static final EnumValue<CaptureMode> CAPTURE_MODE;
     public static final BooleanValue DEBUG_DUMP_SHADER;
     public static final BooleanValue SKIP_INIT_VULKAN;
     public static final BooleanValue ENABLE_RENDER_DOC;
@@ -153,13 +151,6 @@ public class SuperResolutionConfig {
                 () -> 0.55f,
                 "Sharpness adjustment factor",
                 value -> value >= 0.0f && value <= 1.0f
-        );
-
-        CAPTURE_MODE = builder.defineEnum(
-                "capture_mode",
-                CaptureMode.class,
-                () -> CaptureMode.A,
-                "Screen capture mode"
         );
 
         PAUSE_GAME_ON_GUI = builder.defineBoolean(
@@ -624,14 +615,6 @@ public class SuperResolutionConfig {
 
     public static void setSharpness(float value) {
         SHARPNESS.set(value);
-    }
-
-    public static CaptureMode getCaptureMode() {
-        return CAPTURE_MODE.get();
-    }
-
-    public static void setCaptureMode(CaptureMode value) {
-        CAPTURE_MODE.set(value);
     }
 
     public static float getUpscaleRatio() {

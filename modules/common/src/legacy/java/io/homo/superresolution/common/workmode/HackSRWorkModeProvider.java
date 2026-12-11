@@ -40,7 +40,6 @@ public class HackSRWorkModeProvider implements SRWorkModeProvider {
     public void renderImGuiDebug(ImGuiDebugContext ctx) {
         ctx.property("Upscale Enabled", SuperResolutionConfig.isEnableUpscale());
         ctx.property("Upscale Enabled (Original)", SuperResolutionConfig.isEnableUpscaleOriginal());
-        ctx.property("Capture Mode", SuperResolutionConfig.getCaptureMode());
         ctx.property("Scale Factor", SuperResolutionConfig.getRenderScaleFactor());
     }
 }

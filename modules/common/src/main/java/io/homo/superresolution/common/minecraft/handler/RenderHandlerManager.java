@@ -31,7 +31,6 @@ import io.homo.superresolution.common.minecraft.GameFrameIndex;
 import io.homo.superresolution.common.minecraft.MinecraftRenderTargetWrapper;
 import io.homo.superresolution.common.minecraft.MinecraftUtils;
 import io.homo.superresolution.common.minecraft.MinecraftWindow;
-import io.homo.superresolution.common.mixin.core.accessor.MinecraftAccessor;
 import io.homo.superresolution.common.presentation.PresentationBackendManager;
 import io.homo.superresolution.common.upscale.AlgorithmDescriptions;
 import io.homo.superresolution.common.workmode.SRWorkModeManager;
@@ -51,22 +50,22 @@ public class RenderHandlerManager {
     private static IMinecraftRenderHandler handler;
     private static String handlerProviderId;
     private static IBindableFrameBuffer originRenderTarget;
-    private static boolean uiOnlyB3DVulkan;
+    private static boolean isB3DVulkan;
 
     private static boolean needResize;
     public static void initialize() {
         RenderSystem.assertOnRenderThread();
         minecraft = Minecraft.getInstance();
-        uiOnlyB3DVulkan = B3DVulkanBridge.isB3DVulkanBackend();
+        isB3DVulkan = B3DVulkanBridge.isB3DVulkanBackend();
         originRenderTarget = MinecraftRenderTargetWrapper.of(MinecraftUtils.getMainRenderTarget());
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             return;
         }
         updateHandler();
     }
 
     public static void resize() {
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             return;
         }
         updateHandler();
@@ -84,7 +83,7 @@ public class RenderHandlerManager {
     }
 
     public static void updateHandler() {
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             return;
         }
         SRWorkModeProvider provider = SRWorkModeManager.getCurrentProvider();
@@ -107,7 +106,7 @@ public class RenderHandlerManager {
     }
 
     public static void onFrameBegin() {
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             return;
         }
         if (needResize) {
@@ -127,7 +126,7 @@ public class RenderHandlerManager {
     }
 
     public static void onRenderWorldBegin(CallType type) {
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             return;
         }
         updateHandler();
@@ -136,8 +135,6 @@ public class RenderHandlerManager {
         }
         if (type == CallType.LEVEL_RENDERER) {
             isRenderingWorld = true;
-        }
-        if (!checkRenderWorldCallPos(type)) {
             return;
         }
 
@@ -148,7 +145,7 @@ public class RenderHandlerManager {
     }
 
     public static void onRenderWorldEnd(CallType type) {
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             return;
         }
         if (type == CallType.LEVEL_RENDERER) {
@@ -158,7 +155,7 @@ public class RenderHandlerManager {
             GlDebug.popGroup();
             return;
         }
-        if (checkRenderWorldCallPos(type)) {
+        if (type == CallType.GAME_RENDERER) {
             handler.onRenderWorldEnd(type);
             SuperResolutionAPI.EVENT_BUS.post(new LevelRenderEndEvent());
             shouldApplyScale = false;
@@ -167,25 +164,19 @@ public class RenderHandlerManager {
     }
 
     public static void onRenderHandBegin() {
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             return;
-        }
-        if (checkRenderHandCallPos() && handler != null) {
-            handler.onRenderHandBegin();
         }
     }
 
     public static void onRenderHandEnd() {
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             return;
-        }
-        if (checkRenderHandCallPos() && handler != null) {
-            handler.onRenderHandEnd();
         }
     }
 
     public static void onProcessPostChain(PostChain postChain) {
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             return;
         }
         updateHandler();
@@ -197,20 +188,6 @@ public class RenderHandlerManager {
 
     public static int getFrameCount() {
         return GameFrameIndex.current();
-    }
-
-    private static boolean checkRenderWorldCallPos(CallType type) {
-        return switch (SuperResolutionConfig.getCaptureMode()) {
-            case A, C -> type == CallType.GAME_RENDERER;
-            case B -> type == CallType.LEVEL_RENDERER;
-        };
-    }
-
-    private static boolean checkRenderHandCallPos() {
-        return switch (SuperResolutionConfig.getCaptureMode()) {
-            case A, B -> false;
-            case C -> true;
-        } && !SRWorkModeManager.getCurrentState().shaderPackInUse();
     }
 
     public static void setClientRenderTarget(RenderTarget renderTarget) {
@@ -227,7 +204,6 @@ public class RenderHandlerManager {
     }
 
     public static float getScaleFactor() {
-        // 仅帧生成模式（None 算法）：禁用渲染比例，光影包按原生分辨率渲染
         if (AlgorithmDescriptions.NONE.equals(SuperResolutionConfig.getUpscaleAlgorithm())
                 && SRWorkModeManager.getCurrentState().supportsFrameGeneration()) {
             return 1;
@@ -237,9 +213,6 @@ public class RenderHandlerManager {
         return enabled ? SuperResolutionConfig.getRenderScaleFactor() : 1;
     }
 
-    // 某些算法的最小输入尺寸为32x32（比如DLSS），但Minecraft几乎不会小于这个尺寸
-    // 当然，除了Windows上最小化窗口时😅，所以这里直接写死32
-    // fuck Windows & Microsoft
     public static int getRenderHeight() {
         return (int) Math.max(getScreenHeight() * getScaleFactor(), 32);
     }
@@ -271,7 +244,7 @@ public class RenderHandlerManager {
     }
 
     public static IBindableFrameBuffer getOriginRenderTarget() {
-        if (uiOnlyB3DVulkan) {
+        if (isB3DVulkan) {
             originRenderTarget = MinecraftRenderTargetWrapper.of(MinecraftUtils.getMainRenderTarget());
         }
         return originRenderTarget;
