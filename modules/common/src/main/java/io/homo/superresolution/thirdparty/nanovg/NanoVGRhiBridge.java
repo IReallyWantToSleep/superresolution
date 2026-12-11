@@ -82,6 +82,7 @@ public final class NanoVGRhiBridge {
     private static final long DEPTH_STENCIL_CLEAR_PASS_KEY = 1L;
     private static final int LIQUID_GLASS_UNIFORM_SIZE = 160;
     private static final int LIQUID_GLASS_KERNEL_UNIFORM_SIZE = 64;
+    private static final int LIQUID_GLASS_REGION_UNIFORM_SIZE = 32;
     private static final int LIQUID_GLASS_FROST_LOCAL_SIZE = 16;
     private static final IShaderProgram[] LIQUID_GLASS_FROST_SHADERS = new IShaderProgram[3];
 
@@ -538,7 +539,7 @@ public final class NanoVGRhiBridge {
 
         prepareLiquidGlassResources(device, drawCommands);
         ByteBuffer packedUniforms = packFragUniforms(uniformsData, maxUniformBytes, fragUniformSourceStride, fragUniformBindingStride);
-        packedUniforms = appendLiquidGlassKernels(packedUniforms, drawCommands);
+        packedUniforms = appendLiquidGlassUniforms(packedUniforms, drawCommands);
         ensureBufferCapacity(requiredVertexBytes, packedUniforms.remaining());
         if (recordingCommandBuffer == null) {
             destroyRetiredTextures();
@@ -941,48 +942,31 @@ public final class NanoVGRhiBridge {
             return;
         }
 
-        float minX = Float.POSITIVE_INFINITY;
-        float minY = Float.POSITIVE_INFINITY;
-        float maxX = Float.NEGATIVE_INFINITY;
-        float maxY = Float.NEGATIVE_INFINITY;
-        for (int i = 0; i < triangleCount; i++) {
-            int vertexBase = (triangleOffset + i) * VERTEX_STRIDE_BYTES;
-            float x = vertices.getFloat(vertexBase);
-            float y = vertices.getFloat(vertexBase + Float.BYTES);
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            maxX = Math.max(maxX, x);
-            maxY = Math.max(maxY, y);
-        }
-
         int targetWidth = Math.max(1, targetFramebuffer.getWidth());
         int targetHeight = Math.max(1, targetFramebuffer.getHeight());
-        double thickness = uniforms.getFloat(uniformOffset + 80);
-        double displacement = uniforms.getFloat(uniformOffset + 84);
-        double spread = uniforms.getFloat(uniformOffset + 88);
-        double frostSigma = uniforms.getFloat(uniformOffset + 92);
-        int frostScale = frostSigma < 0.3 ? 1 : Math.max(2, Math.min(24, (int) Math.ceil(frostSigma / 4.0)));
-        double bezel = uniforms.getFloat(uniformOffset + 108);
-        double ior = uniforms.getFloat(uniformOffset + 64);
-        // Cover refraction, RGB separation, reduction footprint and Gaussian support.
-        double padding = Math.ceil(2.0 * (thickness + bezel * 0.5) * displacement
-                * Math.sqrt(Math.max(ior * ior - 1.0, 0.0)) * (1.0 + spread)
-                + 3.0 * frostSigma + 2.0 * frostScale + 4.0);
-        int copyX0 = (int) Math.max(0.0, Math.floor(minX - padding));
-        int copyY0 = (int) Math.max(0.0, Math.floor(minY - padding));
-        int copyX1 = (int) Math.min(targetWidth, Math.ceil(maxX + padding));
-        int copyY1 = (int) Math.min(targetHeight, Math.ceil(maxY + padding));
-        if (copyX1 <= copyX0 || copyY1 <= copyY0) {
+        float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < triangleCount; i++) {
+            int base = (triangleOffset + i) * VERTEX_STRIDE_BYTES;
+            minX = Math.min(minX, vertices.getFloat(base));
+            minY = Math.min(minY, vertices.getFloat(base + 4));
+            maxX = Math.max(maxX, vertices.getFloat(base));
+            maxY = Math.max(maxY, vertices.getFloat(base + 4));
+        }
+        // 采样坐标会钳制到屏幕边缘；完全不可见的 quad 不应因此触发边缘纹理处理。
+        if (maxX <= 0 || maxY <= 0 || minX >= targetWidth || minY >= targetHeight) {
             return;
         }
-
-        uniforms.putFloat(uniformOffset, copyX0);
-        uniforms.putFloat(uniformOffset + 4, copyY0);
-        uniforms.putFloat(uniformOffset + 8, copyX1 - copyX0);
-        uniforms.putFloat(uniformOffset + 12, copyY1 - copyY0);
+        LiquidGlassRegions regions = LiquidGlassRegions.create(vertices, triangleOffset * VERTEX_STRIDE_BYTES,
+                uniforms, uniformOffset, targetWidth, targetHeight);
+        LiquidGlassRegions.Rect copy = regions.copy;
+        uniforms.putFloat(uniformOffset, copy.x0());
+        uniforms.putFloat(uniformOffset + 4, copy.y0());
+        uniforms.putFloat(uniformOffset + 8, copy.width());
+        uniforms.putFloat(uniformOffset + 12, copy.height());
         uniforms.putFloat(uniformOffset + 16, targetWidth);
         uniforms.putFloat(uniformOffset + 20, targetHeight);
-        uniforms.putFloat(uniformOffset + 72, frostScale);
+        uniforms.putFloat(uniformOffset + 72, regions.scale);
         uniforms.putFloat(uniformOffset + 76, 1.0f);
 
         int translatedUniformOffset = translateFragUniformOffset(uniformOffset);
@@ -1004,12 +988,7 @@ public final class NanoVGRhiBridge {
                 STENCIL_MODE_DISABLED,
                 ColorComponentFlags.ALL,
                 true,
-                copyX0,
-                copyY0,
-                copyX1,
-                copyY1,
-                frostScale,
-                frostSigma / frostScale >= 0.3
+                regions
         ));
     }
 
@@ -1055,12 +1034,7 @@ public final class NanoVGRhiBridge {
                 stencilMode,
                 colorWriteMask,
                 false,
-                0,
-                0,
-                0,
-                0,
-                1,
-                false
+                null
         ));
     }
 
@@ -1110,23 +1084,24 @@ public final class NanoVGRhiBridge {
 
         ITexture colorTarget = targetFramebuffer.getTexture(FrameBufferAttachmentType.Color);
         ITexture backdrop = liquidGlassBackdrop;
-        int sourceY0 = targetFramebuffer.getHeight() - drawCommand.sampleY1;
-        int sourceY1 = targetFramebuffer.getHeight() - drawCommand.sampleY0;
+        LiquidGlassRegions.Rect copy = drawCommand.glassRegions.copy;
+        int sourceY0 = targetFramebuffer.getHeight() - copy.y1();
+        int sourceY1 = targetFramebuffer.getHeight() - copy.y0();
         commandBuffer.copyTexture(
                 colorTarget,
                 backdrop,
-                drawCommand.sampleX0,
+                copy.x0(),
                 sourceY0,
-                drawCommand.sampleX1,
+                copy.x1(),
                 sourceY1,
                 0,
-                drawCommand.sampleX0,
+                copy.x0(),
                 sourceY0,
-                drawCommand.sampleX1,
+                copy.x1(),
                 sourceY1,
                 0
         );
-        if (drawCommand.frostScale > 1) {
+        if (drawCommand.glassRegions.scale > 1) {
             backdrop = executeLiquidGlassFrost(device, commandBuffer, drawCommand, drawCommand.uniformOffset, backdrop);
         }
 
@@ -1151,7 +1126,7 @@ public final class NanoVGRhiBridge {
         for (DrawCommand drawCommand : drawCommands) {
             if (drawCommand.liquidGlass) {
                 needsBackdrop = true;
-                needsFrost |= drawCommand.frostScale > 1;
+                needsFrost |= drawCommand.glassRegions.scale > 1;
             }
         }
         if (!needsBackdrop) {
@@ -1205,20 +1180,18 @@ public final class NanoVGRhiBridge {
                                                    DrawCommand drawCommand,
                                                    int uniformOffset,
                                                    ITexture backdrop) {
-        int scale = drawCommand.frostScale;
         LiquidGlassFrostResources resources = liquidGlassFrostResources;
-        int x0 = drawCommand.sampleX0 / scale;
-        int y0 = drawCommand.sampleY0 / scale;
-        int x1 = (drawCommand.sampleX1 + scale - 1) / scale;
-        int y1 = (drawCommand.sampleY1 + scale - 1) / scale;
+
         ITexture source = backdrop;
-        int passCount = drawCommand.frostGaussian ? 3 : 1;
+        int passCount = drawCommand.glassRegions.gaussian ? 3 : 1;
         for (int pass = 0; pass < passCount; pass++) {
             int target = pass & 1;
             ComputePipeline pipeline = getOrCreateLiquidGlassFrostPipeline(device, resources, pass);
             pipeline.descriptorSet()
                     .uniformBufferRange("glass", 1, fragUniformBuffer, uniformOffset, LIQUID_GLASS_UNIFORM_SIZE)
-                    .samplerTexture("sourceTexture", 2, source);
+                    .samplerTexture("sourceTexture", 2, source)
+                    .uniformBufferRange("region", 5, fragUniformBuffer,
+                            drawCommand.frostRegionOffsets[pass], LIQUID_GLASS_REGION_UNIFORM_SIZE);
             pipeline.descriptorSet().storageImage("outputImage", 4, resources.textures[target]);
             if (pass > 0) {
                 pipeline.descriptorSet().uniformBufferRange("kernel", 3, fragUniformBuffer,
@@ -1226,9 +1199,10 @@ public final class NanoVGRhiBridge {
             }
             pipeline.descriptorSet().update();
             commandBuffer.bindPipeline(pipeline);
+            LiquidGlassRegions.Rect output = drawCommand.glassRegions.outputForPass(pass);
             commandBuffer.dispatch(
-                    divideRoundUp(x1 - x0, LIQUID_GLASS_FROST_LOCAL_SIZE),
-                    divideRoundUp(y1 - y0, LIQUID_GLASS_FROST_LOCAL_SIZE),
+                    divideRoundUp(output.width(), LIQUID_GLASS_FROST_LOCAL_SIZE),
+                    divideRoundUp(output.height(), LIQUID_GLASS_FROST_LOCAL_SIZE),
                     1
             );
             source = resources.textures[target];
@@ -1276,7 +1250,8 @@ public final class NanoVGRhiBridge {
                     .addDefine("FROST_PASS", Integer.toString(pass))
                     .uniformBuffer("glass", 1, LIQUID_GLASS_UNIFORM_SIZE)
                     .uniformSamplerTexture("sourceTexture", 2)
-                    .uniformStorageTexture("outputImage", ShaderResourceAccess.Write, 4);
+                    .uniformStorageTexture("outputImage", ShaderResourceAccess.Write, 4)
+                    .uniformBuffer("region", 5, LIQUID_GLASS_REGION_UNIFORM_SIZE);
             if (pass > 0) {
                 description.uniformBuffer("kernel", 3, LIQUID_GLASS_KERNEL_UNIFORM_SIZE);
             }
@@ -1419,16 +1394,16 @@ public final class NanoVGRhiBridge {
         return (int) aligned;
     }
 
-    private static ByteBuffer appendLiquidGlassKernels(ByteBuffer packed, List<DrawCommand> drawCommands) {
+    private static ByteBuffer appendLiquidGlassUniforms(ByteBuffer packed, List<DrawCommand> drawCommands) {
         Map<Integer, Integer> offsets = new HashMap<>();
         List<float[]> kernels = new ArrayList<>();
         int firstOffset = alignTo(packed.limit(), uniformBufferAlignment);
         int stride = alignTo(LIQUID_GLASS_KERNEL_UNIFORM_SIZE, uniformBufferAlignment);
         for (DrawCommand drawCommand : drawCommands) {
-            if (!drawCommand.liquidGlass || drawCommand.frostScale <= 1 || !drawCommand.frostGaussian) {
+            if (!drawCommand.liquidGlass || drawCommand.glassRegions.scale <= 1 || !drawCommand.glassRegions.gaussian) {
                 continue;
             }
-            float sigma = packed.getFloat(drawCommand.uniformOffset + 92) / (float) drawCommand.frostScale;
+            float sigma = packed.getFloat(drawCommand.uniformOffset + 92) / (float) drawCommand.glassRegions.scale;
             int key = Float.floatToIntBits(sigma);
             Integer offset = offsets.get(key);
             if (offset == null) {
@@ -1438,12 +1413,21 @@ public final class NanoVGRhiBridge {
             }
             drawCommand.kernelOffset = offset;
         }
-        if (kernels.isEmpty()) {
+        int regionStride = alignTo(LIQUID_GLASS_REGION_UNIFORM_SIZE, uniformBufferAlignment);
+        int regionOffset = Math.toIntExact((long) firstOffset + (long) kernels.size() * stride);
+        int regionEnd = regionOffset;
+        for (DrawCommand drawCommand : drawCommands) {
+            if (!drawCommand.liquidGlass || drawCommand.glassRegions.scale <= 1) continue;
+            int passes = drawCommand.glassRegions.gaussian ? 3 : 1;
+            for (int pass = 0; pass < passes; pass++) {
+                drawCommand.frostRegionOffsets[pass] = regionEnd;
+                regionEnd = Math.addExact(regionEnd, regionStride);
+            }
+        }
+        if (regionEnd == regionOffset) {
             return packed;
         }
-
-        int packedBytes = Math.toIntExact((long) firstOffset
-                + (long) (kernels.size() - 1) * stride + LIQUID_GLASS_KERNEL_UNIFORM_SIZE);
+        int packedBytes = regionEnd;
         if (packed.capacity() < packedBytes) {
             ByteBuffer replacement = BufferUtils.createByteBuffer(growCapacity(packed.capacity(), packedBytes, 1024))
                     .order(ByteOrder.nativeOrder());
@@ -1458,8 +1442,21 @@ public final class NanoVGRhiBridge {
                 packed.putFloat(value);
             }
         }
+        for (DrawCommand drawCommand : drawCommands) {
+            if (!drawCommand.liquidGlass || drawCommand.glassRegions.scale <= 1) continue;
+            int passes = drawCommand.glassRegions.gaussian ? 3 : 1;
+            for (int pass = 0; pass < passes; pass++) {
+                packed.position(drawCommand.frostRegionOffsets[pass]);
+                putLiquidGlassRect(packed, drawCommand.glassRegions.outputForPass(pass));
+                putLiquidGlassRect(packed, drawCommand.glassRegions.sourceForPass(pass));
+            }
+        }
         packed.position(0);
         return packed;
+    }
+
+    private static void putLiquidGlassRect(ByteBuffer buffer, LiquidGlassRegions.Rect rect) {
+        buffer.putFloat(rect.x0()).putFloat(rect.y0()).putFloat(rect.x1()).putFloat(rect.y1());
     }
 
     private static float[] createLiquidGlassKernel(float sigma) {
@@ -1706,12 +1703,8 @@ public final class NanoVGRhiBridge {
         private final int stencilMode;
         private final int colorWriteMask;
         private final boolean liquidGlass;
-        private final int sampleX0;
-        private final int sampleY0;
-        private final int sampleX1;
-        private final int sampleY1;
-        private final int frostScale;
-        private final boolean frostGaussian;
+        private final LiquidGlassRegions glassRegions;
+        private final int[] frostRegionOffsets;
         private int kernelOffset = -1;
 
         private DrawCommand(PrimitiveType primitive,
@@ -1728,12 +1721,7 @@ public final class NanoVGRhiBridge {
                             int stencilMode,
                             int colorWriteMask,
                             boolean liquidGlass,
-                            int sampleX0,
-                            int sampleY0,
-                            int sampleX1,
-                            int sampleY1,
-                            int frostScale,
-                            boolean frostGaussian) {
+                            LiquidGlassRegions glassRegions) {
             this.primitive = primitive;
             this.firstVertex = firstVertex;
             this.vertexCount = vertexCount;
@@ -1748,12 +1736,8 @@ public final class NanoVGRhiBridge {
             this.stencilMode = stencilMode;
             this.colorWriteMask = colorWriteMask;
             this.liquidGlass = liquidGlass;
-            this.sampleX0 = sampleX0;
-            this.sampleY0 = sampleY0;
-            this.sampleX1 = sampleX1;
-            this.sampleY1 = sampleY1;
-            this.frostScale = frostScale;
-            this.frostGaussian = frostGaussian;
+            this.glassRegions = glassRegions;
+            this.frostRegionOffsets = glassRegions != null && glassRegions.scale > 1 ? new int[3] : null;
         }
     }
 

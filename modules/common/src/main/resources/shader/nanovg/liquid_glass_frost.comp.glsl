@@ -19,6 +19,11 @@ layout(std140, binding = 1) uniform glass {
     vec4 material;
 };
 
+layout(std140, binding = 5) uniform region {
+    vec4 outputRect;
+    vec4 sourceRect;
+};
+
 #if FROST_PASS != 0
 layout(std140, binding = 3) uniform kernel {
     vec4 kernelMeta;
@@ -29,13 +34,11 @@ layout(std140, binding = 3) uniform kernel {
 vec4 sampleSource(vec2 p) {
     #if FROST_PASS == 0
     vec2 size = textureSize;
-    vec2 minimum = copyRect.xy + vec2(0.5);
-    vec2 maximum = copyRect.xy + copyRect.zw - vec2(0.5);
     #else
     vec2 size = ceil(textureSize / 2.0);
-    vec2 minimum = floor(copyRect.xy / params.z) + vec2(0.5);
-    vec2 maximum = ceil((copyRect.xy + copyRect.zw) / params.z) - vec2(0.5);
     #endif
+    vec2 minimum = sourceRect.xy + vec2(0.5);
+    vec2 maximum = sourceRect.zw - vec2(0.5);
     vec2 uv = clamp(p, minimum, maximum) / size;
     if (params.w > 0.5) {
         uv.y = 1.0 - uv.y;
@@ -86,8 +89,8 @@ vec4 frost(vec2 p) {
 
 void main() {
     ivec2 outputSize = imageSize(outputImage);
-    ivec2 regionOrigin = ivec2(floor(copyRect.xy / params.z));
-    ivec2 regionEnd = ivec2(ceil((copyRect.xy + copyRect.zw) / params.z));
+    ivec2 regionOrigin = ivec2(outputRect.xy);
+    ivec2 regionEnd = ivec2(outputRect.zw);
     ivec2 logicalCoord = regionOrigin + ivec2(gl_GlobalInvocationID.xy);
     if (logicalCoord.x < regionOrigin.x || logicalCoord.y < regionOrigin.y
             || logicalCoord.x >= regionEnd.x || logicalCoord.y >= regionEnd.y) {
