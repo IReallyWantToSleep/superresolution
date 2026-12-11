@@ -44,7 +44,7 @@ public class LiquidGlassMaterialMenuGroup extends MaterialMenuGroup {
                         0.6f,
                         60f,
                         0.3f,
-                        1f
+                        2f
                 ),
                 LiquidGlassColorControls.DEFAULT,
                 LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.1f), 0f)
