@@ -20,7 +20,7 @@ package io.homo.superresolution.common.mixin.core.accessor;
 
 import org.spongepowered.asm.mixin.Mixin;
 
-#if MC_VER >= MC_26_4
+#if MC_VER >= MC_26_3
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(targets = "com.mojang.renderpearl.backend.opengl.GlTexture")
