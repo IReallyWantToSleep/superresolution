@@ -21,7 +21,6 @@ package io.homo.superresolution.common.upscale.algo.ffxfsr;
 import io.homo.superresolution.api.InitializationDescription;
 import io.homo.superresolution.common.SuperResolution;
 import io.homo.superresolution.common.config.SuperResolutionConfig;
-import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
 import io.homo.superresolution.common.upscale.SRApiAlgorithm;
 import io.homo.superresolution.common.upscale.interoplayer.InteropDispatchResource;
 import io.homo.superresolution.common.upscale.interoplayer.InteropResourceAccess;
@@ -42,41 +41,36 @@ import static io.homo.superresolution.api.interop.InteropResourceType.*;
 
 public class FfxFSR extends SRApiAlgorithm {
 
-    private static boolean providerLoaded = false;
+    private FSRVersion version;
 
     @Override
     protected void recreateSRApiContext(InitializationDescription desc, InteropResourceAccess resources) {
-        if (NativeLibManager.LIB_SUPER_RESOLUTION_FSR == null) {
-            SuperResolution.LOGGER.warn("FSR native library not available");
-            return;
+        FSRVersion configured = SuperResolutionConfig.SPECIAL.FSR.VERSION.get();
+        version = configured.resolve();
+        if (version != configured) {
+            SuperResolution.LOGGER.warn("FSR 4 Vulkan is unavailable or missing runtime libraries; using FSR 2");
         }
-        Path lib = NativeLibManager.LIB_SUPER_RESOLUTION_FSR.getTargetPath(SuperResolutionConstants.NATIVE_LIBRARIES_DIR.getPath());
-        if (!(lib.toFile().isFile() && lib.toFile().canRead())) {
-            SuperResolution.LOGGER.warn("FSR native library file not found or unreadable: {}", lib);
-            return;
+        boolean fsr4 = version == FSRVersion.V4;
+        var library = fsr4 ? NativeLibManager.LIB_SUPER_RESOLUTION_FSR4 : NativeLibManager.LIB_SUPER_RESOLUTION_FSR;
+        if (library == null) {
+            throw new IllegalStateException("FSR native library not available");
         }
-
-        if (!providerLoaded) {
-            SuperResolutionNativeAPI.srLoadUpscaleProvidersFromLibrary(
-                    lib.toAbsolutePath().toString(),
-                    "srGetFfxFSRUpscaleProviders",
-                    "srGetFfxFSRUpscaleProvidersCount"
-            );
-            providerLoaded = true;
+        Path directory = SuperResolutionConstants.NATIVE_LIBRARIES_DIR.getPath().toAbsolutePath();
+        String entry = fsr4 ? "srGetFfxFSR4UpscaleProviders" : "srGetFfxFSRUpscaleProviders";
+        SRReturnCode loadCode = SuperResolutionNativeAPI.srLoadUpscaleProvidersFromLibrary(
+                library.getTargetPath(directory).toString(), entry, entry + "Count");
+        if (loadCode != SRReturnCode.OK) {
+            throw new IllegalStateException("Failed to load FSR provider: " + loadCode);
         }
 
         try (SRUpscaleProvider provider = new SRUpscaleProvider(0)) {
             VulkanDevice vulkanDevice = RenderSystems.vulkan().device();
             vulkanDevice.getMainQueue().waitIdle();
-            FSRVersion configuredVersion = SuperResolutionConfig.SPECIAL.FSR.VERSION.get();
-            int providerId = switch (SuperResolutionConfig.SPECIAL.FSR.VERSION.get()) {
-                case V2 -> 0x8000002;
-                case V3 -> 0x8000003;
-            };
-            SRReturnCode providerCode = SuperResolutionNativeAPI.srGetUpscaleProvider(provider, providerId);
-            SuperResolution.LOGGER.info("FSR provider (0x{}) acquisition: {}", Integer.toHexString(providerId), providerCode);
+            SRReturnCode providerCode = SuperResolutionNativeAPI.srGetUpscaleProvider(provider, version.providerId);
+            if (providerCode != SRReturnCode.OK) {
+                throw new IllegalStateException("Failed to acquire FSR provider: " + providerCode);
+            }
 
-            this.context = new SRUpscaleContext(0);
             EnumSet<SRUpscaleContextCreateFlags> flags = EnumSet.noneOf(SRUpscaleContextCreateFlags.class);
             flags.add(SRUpscaleContextCreateFlags.ENABLE_DEBUG);
             if (desc.isAutoExposure()) {
@@ -106,6 +100,14 @@ public class FfxFSR extends SRApiAlgorithm {
                             flags
                     )
             ) {
+                if (fsr4) {
+                    SRReturnCode pathCode = upscaleContextDesc.getExtraParams().setString(
+                            "ffxApiDllPath", directory.resolve(FSRVersion.LOADER_DLL).toString());
+                    if (pathCode != SRReturnCode.OK) {
+                        throw new IllegalStateException("Failed to configure FSR 4 loader: " + pathCode);
+                    }
+                }
+                this.context = new SRUpscaleContext(0);
                 SRReturnCode createUpscaleContextCode = SuperResolutionNativeAPI.srCreateUpscaleContext(context, provider, upscaleContextDesc);
                 if (createUpscaleContextCode != SRReturnCode.OK) {
                     SuperResolution.LOGGER.error("Failed to create upscale context. Return code: {}", createUpscaleContextCode);
@@ -167,7 +169,7 @@ public class FfxFSR extends SRApiAlgorithm {
             desc.setCameraFovAngleVertical((float) Math.toRadians(resource.frameData().verticalFov()));
             desc.setViewSpaceToMetersFactor(1.0f);
             desc.setReset(consumeHistoryReset());
-            desc.setFlags(1);
+            desc.setFlags(version == FSRVersion.V4 ? 0 : 1);
 
             SRReturnCode code = SuperResolutionNativeAPI.srDispatchUpscale(context, desc);
             if (code != SRReturnCode.OK) {

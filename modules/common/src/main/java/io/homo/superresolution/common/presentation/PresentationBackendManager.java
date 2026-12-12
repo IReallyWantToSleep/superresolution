@@ -158,10 +158,6 @@ public final class PresentationBackendManager {
                 }
                 yield VULKAN;
             }
-            case D3D12 -> {
-                SuperResolution.LOGGER.warn("D3D12 presentation is not implemented; using OpenGL");
-                yield OPENGL;
-            }
         };
     }
 

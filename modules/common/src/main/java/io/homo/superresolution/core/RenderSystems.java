@@ -24,9 +24,6 @@ import io.homo.superresolution.common.config.SuperResolutionConfig;
 import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
 import io.homo.superresolution.common.presentation.PresentationBackendManager;
 import io.homo.superresolution.common.presentation.vulkan.VulkanPresentationFeature;
-import io.homo.superresolution.core.graphics.d3d12.D3D12OpenGlInterop;
-import io.homo.superresolution.core.graphics.d3d12.D3D12RenderSystem;
-import io.homo.superresolution.core.graphics.d3d12.VulkanD3D12Fence;
 import io.homo.superresolution.core.graphics.opengl.GlRenderSystem;
 import io.homo.superresolution.core.graphics.system.IRenderSystem;
 import io.homo.superresolution.core.graphics.vulkan.VkRenderSystem;
@@ -56,7 +53,6 @@ import static org.lwjgl.vulkan.KHRDynamicRendering.VK_KHR_DYNAMIC_RENDERING_EXTE
 public class RenderSystems {
     private static VkRenderSystem vulkan;
     private static GlRenderSystem opengl;
-    private static D3D12RenderSystem d3d12;
 
     public static void init() {
         opengl = new GlRenderSystem();
@@ -67,21 +63,6 @@ public class RenderSystems {
 
     public static synchronized void destroy() {
         Throwable failure = null;
-        D3D12RenderSystem d3d12ToDestroy = d3d12;
-        if (d3d12ToDestroy != null) {
-            try {
-                d3d12ToDestroy.destroyRenderSystem();
-            } catch (Throwable throwable) {
-                if (!d3d12ToDestroy.isDestroyed()) {
-                    throwDestroyFailure(throwable);
-                }
-                failure = appendDestroyFailure(failure, throwable);
-            } finally {
-                if (d3d12ToDestroy.isDestroyed()) {
-                    d3d12 = null;
-                }
-            }
-        }
         if (opengl != null) {
             try {
                 opengl.destroyRenderSystem();
@@ -126,11 +107,6 @@ public class RenderSystems {
 
     public static boolean isSupportOpenGL() {
         return true;
-    }
-
-    public static boolean isSupportD3D12() {
-        return Platform.currentPlatform.getOS().type == OperatingSystemType.WINDOWS &&
-                NativeLibManager.d3d12Available();
     }
 
     public static synchronized boolean initBorrowedB3DVulkanIfAvailable() {
@@ -223,7 +199,9 @@ public class RenderSystems {
                 .addDeviceExtension("VK_EXT_calibrated_timestamps")//DLSS-FG
                 .addDeviceExtension("VK_EXT_shader_subgroup_partitioned");//Iris
         if (Platform.currentPlatform.getOS().type == OperatingSystemType.WINDOWS) {
-            vulkan.addDeviceExtension(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME)
+            vulkan.addDeviceExtension("VK_KHR_compute_shader_derivatives")
+                    .addDeviceExtension("VK_EXT_subgroup_size_control")
+                    .addDeviceExtension(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME)
                     .addDeviceExtension(VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME);
         }
         if (Platform.currentPlatform.getOS().type == OperatingSystemType.LINUX) {
@@ -272,43 +250,6 @@ public class RenderSystems {
 
     public static VkRenderSystem vulkan() {
         return vulkan;
-    }
-
-    public static synchronized D3D12RenderSystem d3d12() {
-        if (d3d12 != null) {
-            if (!d3d12.isInitialized()) {
-                throw new IllegalStateException(
-                        "A failed D3D12 render system is retained for destruction retry.");
-            }
-            return d3d12;
-        }
-        if (!isSupportD3D12()) {
-            throw new UnsupportedOperationException(
-                    "D3D12 RHI is unavailable on this platform or its native library failed to load.");
-        }
-
-        long adapterLuid = B3DVulkanBridge.isB3DVulkanBackend()
-                ? VulkanD3D12Fence.adapterLuid(vulkan.device())
-                : D3D12OpenGlInterop.queryAdapterLuid();
-        D3D12RenderSystem candidate = new D3D12RenderSystem(adapterLuid);
-        try {
-            candidate.initRenderSystem();
-            d3d12 = candidate;
-            return candidate;
-        } catch (RuntimeException | Error failure) {
-            try {
-                candidate.destroyRenderSystem();
-            } catch (RuntimeException | Error cleanupFailure) {
-                if (!candidate.isDestroyed()) {
-                    d3d12 = candidate;
-                }
-                if (failure != cleanupFailure) {
-                    failure.addSuppressed(cleanupFailure);
-                }
-            }
-            ThrowableUtil.rethrowError(failure);
-            throw failure;
-        }
     }
 
     public static IRenderSystem current() {

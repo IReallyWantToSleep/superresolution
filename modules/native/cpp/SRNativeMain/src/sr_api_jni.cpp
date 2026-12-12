@@ -141,7 +141,7 @@ extern "C" {
         jint renderApiType,
         jobject openglDeviceInfo,
         jobject vulkanDeviceInfo,
-        jobject d3d12DeviceInfo,
+        jobject /* reservedDeviceInfo */,
         jint upscaledSizeX,
         jint upscaledSizeY,
         jint renderSizeX,
@@ -228,24 +228,6 @@ extern "C" {
                                            L"Vulkan device info is required for Vulkan API type.");
                 return SR_RETURN_CODE_INVALID_ARGUMENT;
             }
-        } else if (renderApiType == SR_RENDER_API_TYPE_D3D12) {
-            if (d3d12DeviceInfo != nullptr) {
-                jclass d3d12InfoCls = env->GetObjectClass(d3d12DeviceInfo);
-                jfieldID deviceField = env->GetFieldID(d3d12InfoCls, "device", "J");
-                desc.renderDeviceInfo.d3d12.device = reinterpret_cast<void *>(
-                    env->GetLongField(d3d12DeviceInfo, deviceField));
-                env->DeleteLocalRef(d3d12InfoCls);
-
-                if (desc.renderDeviceInfo.d3d12.device == nullptr) {
-                    sr_message_callback_bridge(SR_MESSAGE_TYPE_ERROR,
-                                               L"A non-null D3D12 device is required.");
-                    return SR_RETURN_CODE_INVALID_ARGUMENT;
-                }
-            } else {
-                sr_message_callback_bridge(SR_MESSAGE_TYPE_ERROR,
-                                           L"D3D12 device info is required for D3D12 API type.");
-                return SR_RETURN_CODE_INVALID_ARGUMENT;
-            }
         } else {
             sr_message_callback_bridge(SR_MESSAGE_TYPE_ERROR, L"Invalid render API type.");
             return SR_RETURN_CODE_INVALID_ARGUMENT;
@@ -327,9 +309,6 @@ extern "C" {
         desc.commandList.renderApiType = static_cast<SRRenderApiType>(renderApiType);
         if (renderApiType == SR_RENDER_API_TYPE_VULKAN) {
             desc.commandList.apiCommandBuffer.vulkan.commandBuffer = reinterpret_cast<VkCommandBuffer>(
-                nativeCommandBuffer);
-        } else if (renderApiType == SR_RENDER_API_TYPE_D3D12) {
-            desc.commandList.apiCommandBuffer.d3d12.commandList = reinterpret_cast<void *>(
                 nativeCommandBuffer);
         }
 

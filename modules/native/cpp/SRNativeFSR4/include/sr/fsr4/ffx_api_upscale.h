@@ -6,11 +6,7 @@
 extern "C" {
     #endif
 
-    /**
-     * Extra string parameter containing the absolute path to AMD's signed
-     * amd_fidelityfx_upscaler_dx12.dll. If omitted, the provider attempts to
-     * load that filename through the process' standard DLL search path.
-     */
+    // Vulkan loader 的绝对路径，upscaler DLL 必须放在同一目录。
     #define SR_FFX_API_DLL_PATH_PARAM "ffxApiDllPath"
 
     SR_API SRUpscaleContextCallbacks srGetFfxApiUpscaleCallbacks();

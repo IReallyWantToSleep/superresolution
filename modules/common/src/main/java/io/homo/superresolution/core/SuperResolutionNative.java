@@ -56,7 +56,7 @@ public class SuperResolutionNative {
             int renderApiType,
             SROpenGLDeviceInfo openglDeviceInfo,
             SRVulkanDeviceInfo vulkanDeviceInfo,
-            SRD3D12DeviceInfo d3d12DeviceInfo,
+            Object reservedDeviceInfo, // 保留 JNI 参数位置，兼容已有原生库。
             int upscaledSizeX,
             int upscaledSizeY,
             int renderSizeX,

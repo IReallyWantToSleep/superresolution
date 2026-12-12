@@ -43,6 +43,7 @@ import io.homo.superresolution.common.gui.impl.Text;
 import io.homo.superresolution.common.gui.options.*;
 import io.homo.superresolution.common.minecraft.MinecraftUtils;
 import io.homo.superresolution.common.upscale.AlgorithmDescriptions;
+import io.homo.superresolution.common.upscale.algo.ffxfsr.FSRVersion;
 import io.homo.superresolution.core.RenderSystems;
 import io.homo.superresolution.core.SuperResolutionConstants;
 import io.homo.superresolution.core.SuperResolutionNative;
@@ -209,8 +210,7 @@ public class ConfigPageContext {
     }
 
     public boolean isExperimentalAlgorithm(AlgorithmDescription<?> algorithmDescription){
-        return algorithmDescription.equals(AlgorithmDescriptions.FSR4_D3D12) ||
-                "anime4k".equals(algorithmDescription.getCodeName());
+        return "anime4k".equals(algorithmDescription.getCodeName());
     }
 
     /**
@@ -694,13 +694,29 @@ public class ConfigPageContext {
                 Class enumClass = enumDesc.getClazz();
                 Enum enumValue = (Enum) enumDesc.getValue();
                 Enum defaultEnumValue = (Enum) enumDesc.getDefaultValue();
-                Consumer<Object> enumSaveConsumer = value -> {
+                Function<Object, Boolean> enumSaveConsumer = value -> {
+                    if (value == FSRVersion.V4) {
+                        var missing = FSRVersion.V4_RESOURCES.checkAll(SuperResolutionConstants.NATIVE_LIBRARIES_DIR);
+                        if (!missing.isEmpty()) {
+                            openLostResourceDialog(missing);
+                            return false;
+                        }
+                    }
                     enumDesc.getSaveConsumerAsObject().accept(value);
+                    if (value instanceof FSRVersion && enumDesc.getValue() != value) {
+                        openCreateAlgorithmFailedDialog(AlgorithmDescriptions.FSR);
+                        return false;
+                    }
                     runAfterSave(afterSave);
+                    return true;
                 };
                 EnumSelectorBuilder<?> opt = (EnumSelectorBuilder<?>) builder.enumSelectorOption(optionName, enumClass, enumValue)
                         .setDefaultValue(defaultEnumValue)
                         .setSaveConsumer(enumSaveConsumer);
+                if (enumClass == FSRVersion.class) {
+                    ((EnumSelectorBuilder<FSRVersion>) opt).setValuesSupplier(() ->
+                            java.util.Arrays.stream(FSRVersion.values()).filter(FSRVersion::supported).toList());
+                }
                 if (enumDesc.isValueNameIsSupplier()) {
                     opt.setEnumNameProvider(e ->
                             ((Function<Object, Optional<Component>>) enumDesc.getValueNameSupplierAsObject())

@@ -70,6 +70,11 @@ public class VkRenderSystem implements IRenderSystem {
     protected VulkanCapabilities capabilities = new VulkanCapabilities();
     private VulkanDevice vulkanDevice;
     private boolean borrowed;
+    private boolean fsr4FeaturesEnabled;
+
+    public boolean hasFsr4Features() {
+        return fsr4FeaturesEnabled;
+    }
     private boolean initialized;
     private boolean presentTimingEnabled;
     private boolean presentId2Enabled;
@@ -90,6 +95,11 @@ public class VkRenderSystem implements IRenderSystem {
     ) {
         VkRenderSystem renderSystem = new VkRenderSystem();
         renderSystem.borrowed = true;
+        #if MC_VER >= MC_26_3
+        // RenderPearl 仅在整组 FSR4 特性可用时启用这两个扩展。
+        renderSystem.fsr4FeaturesEnabled = device.getCapabilities().VK_KHR_compute_shader_derivatives
+                && device.getCapabilities().VK_EXT_subgroup_size_control;
+        #endif
         renderSystem.instance = instance;
         renderSystem.vulkanDevice = VulkanDevice.borrowed(instance, physicalDevice, device, graphicsQueue, graphicsQueueFamilyIndex);
         return renderSystem;
@@ -404,6 +414,15 @@ public class VkRenderSystem implements IRenderSystem {
                             .sType(EXTPresentTiming.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_TIMING_FEATURES_EXT);
 #endif
             long featureQueryChain = dynamicRenderingLocalReadFeatures.address();
+            // LWJGL 3.3.4 只有 NV 名称；Vulkan 的 NV 与 KHR 结构及 sType 是别名。
+            var derivatives = VkPhysicalDeviceComputeShaderDerivativesFeaturesNV.calloc(stack).sType$Default();
+            var subgroup = VkPhysicalDeviceSubgroupSizeControlFeaturesEXT.calloc(stack).sType$Default();
+            boolean queryFsr4 = enableDeviceExts.contains("VK_KHR_compute_shader_derivatives")
+                    && enableDeviceExts.contains("VK_EXT_subgroup_size_control");
+            if (queryFsr4) {
+                derivatives.pNext(featureQueryChain);
+                featureQueryChain = subgroup.pNext(derivatives.address()).address();
+            }
             if (hasSynchronization2Extension) {
                 synchronization2Features.pNext(featureQueryChain);
                 featureQueryChain = synchronization2Features.address();
@@ -528,6 +547,12 @@ public class VkRenderSystem implements IRenderSystem {
                             .pNext(deviceDynamicRenderingFeatures.address());
 
             long deviceFeatureChain = deviceDynamicRenderingLocalReadFeatures.address();
+            fsr4FeaturesEnabled = queryFsr4 && derivatives.computeDerivativeGroupLinear()
+                    && subgroup.subgroupSizeControl() && features12.descriptorBindingPartiallyBound();
+            if (fsr4FeaturesEnabled) {
+                derivatives.computeDerivativeGroupQuads(false).pNext(deviceFeatureChain);
+                deviceFeatureChain = subgroup.computeFullSubgroups(false).pNext(derivatives.address()).address();
+            }
             if (deviceSupportsSynchronization2) {
                 VkPhysicalDeviceSynchronization2FeaturesKHR deviceSynchronization2Features =
                         VkPhysicalDeviceSynchronization2FeaturesKHR.calloc(stack)
@@ -580,6 +605,7 @@ public class VkRenderSystem implements IRenderSystem {
                     .shaderInt8(deviceSupportsShaderInt8)
                     .bufferDeviceAddress(deviceSupportsBufferDeviceAddress)
                     .timelineSemaphore(deviceSupportsTimelineSemaphore)
+                    .descriptorBindingPartiallyBound(fsr4FeaturesEnabled)
                     .descriptorIndexing(deviceSupportsDescriptorIndexing);
 
             VkPhysicalDeviceFeatures2 deviceFeatures2 = VkPhysicalDeviceFeatures2.calloc(stack)

@@ -54,7 +54,7 @@ public class SuperResolutionNativeAPI {
                 desc.renderApiType.value,
                 desc.getOpenglDeviceInfo(),
                 desc.getVulkanDeviceInfo(),
-                desc.getD3D12DeviceInfo(),
+                null,
                 desc.upscaledSize.x,
                 desc.upscaledSize.y,
                 desc.renderSize.x,

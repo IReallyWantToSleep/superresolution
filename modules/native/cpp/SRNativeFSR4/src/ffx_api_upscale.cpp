@@ -7,143 +7,21 @@
 #endif
 #include <windows.h>
 
-#include <ffx_api.h>
-#include <ffx_api_types.h>
-#include <dx12/ffx_api_dx12.h>
+#include <ffx_api_loader.h>
+#include <vk/ffx_api_vk.h>
 #include <ffx_upscale.h>
 
-#include <cwchar>
-#include <exception>
-#include <memory>
-#include <mutex>
+#include <cstdio>
 #include <new>
 #include <string>
-#include <vector>
 
 namespace {
-    struct SRFfxApiFunctions {
-        PfnFfxCreateContext createContext;
-        PfnFfxDestroyContext destroyContext;
-        PfnFfxQuery query;
-        PfnFfxDispatch dispatch;
-    };
-
     struct SRFfxApiPrivateData {
         HMODULE module = nullptr;
-        SRFfxApiFunctions functions = {};
+        ffxFunctions functions = {};
         ffxContext context = nullptr;
-        bool contextCreated = false;
-        ffxCreateContextDescUpscale createDesc = {};
-        ffxCreateBackendDX12Desc backendDesc = {};
-        ffxCreateContextDescUpscaleVersion versionDesc = {};
+        SRQueryVersionResult version = {};
     };
-
-    struct SRFfxApiModuleSlot {
-        HMODULE module = nullptr;
-        bool reserved = false;
-    };
-
-    std::mutex g_retainedModuleMutex;
-    std::vector<SRFfxApiModuleSlot> g_retainedModuleSlots;
-
-    size_t reserveModuleSlot() {
-        std::lock_guard<std::mutex> lock(g_retainedModuleMutex);
-        for (size_t index = 0; index < g_retainedModuleSlots.size(); ++index) {
-            SRFfxApiModuleSlot &slot = g_retainedModuleSlots[index];
-            if (!slot.reserved && !slot.module) {
-                slot.reserved = true;
-                return index;
-            }
-        }
-        g_retainedModuleSlots.push_back({.reserved = true});
-        return g_retainedModuleSlots.size() - 1;
-    }
-
-    class SRFfxApiModuleGuard {
-    public:
-        SRFfxApiModuleGuard() : slotIndex(reserveModuleSlot()) {
-        }
-
-        ~SRFfxApiModuleGuard() noexcept {
-            close();
-        }
-
-        SRFfxApiModuleGuard(const SRFfxApiModuleGuard &) = delete;
-
-        SRFfxApiModuleGuard &operator=(const SRFfxApiModuleGuard &) = delete;
-
-        void publish(HMODULE loadedModule) noexcept {
-            if (!loadedModule) {
-                std::terminate();
-            }
-            std::lock_guard<std::mutex> lock(g_retainedModuleMutex);
-            if (!active || slotIndex >= g_retainedModuleSlots.size()) {
-                std::terminate();
-            }
-            SRFfxApiModuleSlot &slot = g_retainedModuleSlots[slotIndex];
-            if (!slot.reserved || slot.module) {
-                std::terminate();
-            }
-            slot.module = loadedModule;
-            module = loadedModule;
-        }
-
-        bool close() noexcept {
-            if (!active) {
-                return true;
-            }
-            const bool closed = !module || FreeLibrary(module) != 0;
-            std::lock_guard<std::mutex> lock(g_retainedModuleMutex);
-            if (slotIndex >= g_retainedModuleSlots.size()) {
-                std::terminate();
-            }
-            SRFfxApiModuleSlot &slot = g_retainedModuleSlots[slotIndex];
-            if (closed) {
-                slot.module = nullptr;
-            }
-            slot.reserved = false;
-            active = false;
-            return closed;
-        }
-
-        void release() noexcept {
-            if (!active) {
-                return;
-            }
-            std::lock_guard<std::mutex> lock(g_retainedModuleMutex);
-            if (slotIndex >= g_retainedModuleSlots.size()) {
-                std::terminate();
-            }
-            SRFfxApiModuleSlot &slot = g_retainedModuleSlots[slotIndex];
-            if (!slot.reserved || slot.module != module) {
-                std::terminate();
-            }
-            slot.module = nullptr;
-            slot.reserved = false;
-            active = false;
-        }
-
-    private:
-        size_t slotIndex = 0;
-        HMODULE module = nullptr;
-        bool active = true;
-    };
-
-    bool retryRetainedModules() noexcept {
-        bool allClosed = true;
-        std::lock_guard<std::mutex> lock(g_retainedModuleMutex);
-        for (SRFfxApiModuleSlot &slot: g_retainedModuleSlots) {
-            if (slot.reserved || !slot.module) {
-                continue;
-            }
-            if (FreeLibrary(slot.module)) {
-                slot.module = nullptr;
-            } else {
-                allClosed = false;
-            }
-        }
-        return allClosed;
-    }
 
     std::wstring utf8ToWide(const char *value) {
         if (!value || !*value) {
@@ -166,21 +44,6 @@ namespace {
         if (desc && desc->messageCallback) {
             desc->messageCallback(type, message);
         }
-    }
-
-    bool loadFunctions(HMODULE module, SRFfxApiFunctions *outFunctions) {
-        outFunctions->createContext = reinterpret_cast<PfnFfxCreateContext>(
-            GetProcAddress(module, "ffxCreateContext"));
-        outFunctions->destroyContext = reinterpret_cast<PfnFfxDestroyContext>(
-            GetProcAddress(module, "ffxDestroyContext"));
-        outFunctions->query = reinterpret_cast<PfnFfxQuery>(
-            GetProcAddress(module, "ffxQuery"));
-        outFunctions->dispatch = reinterpret_cast<PfnFfxDispatch>(
-            GetProcAddress(module, "ffxDispatch"));
-        return outFunctions->createContext &&
-               outFunctions->destroyContext &&
-               outFunctions->query &&
-               outFunctions->dispatch;
     }
 
     uint32_t toFfxCreateFlags(uint32_t flags) {
@@ -275,7 +138,7 @@ namespace {
 
     FfxApiResource toFfxResource(
         const SRTextureResource &resource,
-        SRResourceStates defaultState) {
+        FfxApiResourceState state) {
         if (!resource.exist) {
             return {};
         }
@@ -289,10 +152,9 @@ namespace {
         result.description.depth = 1;
         result.description.mipCount = resource.desc.mipmapCount;
         result.description.flags = FFX_API_RESOURCE_FLAGS_NONE;
-        result.description.usage = static_cast<uint32_t>(resource.desc.usage);
-        result.state = resource.state != 0
-                           ? static_cast<uint32_t>(resource.state)
-                           : static_cast<uint32_t>(defaultState);
+        result.description.usage = state == FFX_API_RESOURCE_STATE_UNORDERED_ACCESS
+                                       ? FFX_API_RESOURCE_USAGE_UAV : FFX_API_RESOURCE_USAGE_READ_ONLY;
+        result.state = state;
         return result;
     }
 
@@ -314,112 +176,91 @@ namespace {
 extern "C" {
     SR_API SRReturnCode srFfxApiCreateUpscaleContext(
         SRUpscaleContext *context,
-        const SRCreateUpscaleContextDesc *desc) try {
+        const SRCreateUpscaleContextDesc *desc) {
         if (!context || !desc) {
             return SR_RETURN_CODE_NULL_POINTER;
         }
-        if (desc->renderApiType != SR_RENDER_API_TYPE_D3D12) {
-            report(desc, SR_MESSAGE_TYPE_ERROR, L"FFX API upscaling requires D3D12.");
+        if (desc->renderApiType != SR_RENDER_API_TYPE_VULKAN) {
             return SR_RETURN_CODE_UNSUPPORTED_RENDER_API;
         }
-        if (!desc->renderDeviceInfo.d3d12.device) {
-            report(desc, SR_MESSAGE_TYPE_ERROR, L"FFX API upscaling requires an ID3D12Device.");
+        const auto &vk = desc->renderDeviceInfo.vulkan;
+        if (!vk.device || !vk.physicalDevice || !vk.deviceProcAddr) {
             return SR_RETURN_CODE_INVALID_ARGUMENT;
         }
-
-        const char *dllPath = nullptr;
-        srParamsGetString(
-            &desc->extraParams,
-            SR_FFX_API_DLL_PATH_PARAM,
-            &dllPath,
-            "amd_fidelityfx_upscaler_dx12.dll");
-        std::wstring wideDllPath = utf8ToWide(dllPath);
-        if (wideDllPath.empty()) {
-            report(desc, SR_MESSAGE_TYPE_ERROR, L"The FFX API DLL path is not valid UTF-8.");
-            return SR_RETURN_CODE_INVALID_ARGUMENT;
-        }
-
-        SRFfxApiModuleGuard moduleGuard;
-
-        HMODULE module = LoadLibraryExW(
-            wideDllPath.c_str(),
-            nullptr,
-            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-        if (!module && std::wcschr(wideDllPath.c_str(), L'\\') == nullptr &&
-            std::wcschr(wideDllPath.c_str(), L'/') == nullptr) {
-            // LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR requires a qualified path.
-            module = LoadLibraryExW(
-                wideDllPath.c_str(),
-                nullptr,
-                LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-        }
-        if (!module) {
-            report(desc, SR_MESSAGE_TYPE_ERROR, L"Could not load amd_fidelityfx_upscaler_dx12.dll.");
-            return SR_RETURN_CODE_CANNOT_FIND_LIBRARY;
-        }
-        moduleGuard.publish(module);
-
-        std::unique_ptr<SRFfxApiPrivateData> privateData(
-            new(std::nothrow) SRFfxApiPrivateData());
-        if (!privateData) {
-            return SR_RETURN_CODE_ERROR;
-        }
-        privateData->module = module;
-
-        if (!loadFunctions(module, &privateData->functions)) {
-            report(desc, SR_MESSAGE_TYPE_ERROR, L"The FFX API DLL is missing required exports.");
-            return SR_RETURN_CODE_INVALID_PROVIDER_LIBRARY;
-        }
-
-        privateData->createDesc.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
-        privateData->createDesc.header.pNext = &privateData->backendDesc.header;
-        privateData->createDesc.flags = toFfxCreateFlags(desc->flags);
-        privateData->createDesc.maxRenderSize = {desc->renderSize.x, desc->renderSize.y};
-        privateData->createDesc.maxUpscaleSize = {desc->upscaledSize.x, desc->upscaledSize.y};
-        privateData->createDesc.fpMessage = reinterpret_cast<ffxApiMessage>(desc->messageCallback);
-
-        privateData->backendDesc.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12;
-        privateData->backendDesc.header.pNext = &privateData->versionDesc.header;
-        privateData->backendDesc.device = static_cast<ID3D12Device *>(
-            desc->renderDeviceInfo.d3d12.device);
-
-        privateData->versionDesc.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE_VERSION;
-        privateData->versionDesc.header.pNext = nullptr;
-        privateData->versionDesc.version = FFX_UPSCALER_VERSION;
-
-        const ffxReturnCode_t code = privateData->functions.createContext(
-            &privateData->context,
-            &privateData->createDesc.header,
-            nullptr);
-        if (code != FFX_API_RETURN_OK) {
-            const std::wstring message =
-                    L"FFX API failed to create an upscaling context. Code=" +
-                    std::to_wstring(code);
-            report(desc, SR_MESSAGE_TYPE_ERROR, message.c_str());
-            return fromFfxReturnCode(code);
-        }
-        privateData->contextCreated = true;
-
         context->desc = *desc;
-        context->userContext = privateData.release();
-        moduleGuard.release();
-        return SR_RETURN_CODE_OK;
-    } catch (const std::bad_alloc &) {
-        return SR_RETURN_CODE_ERROR;
-    } catch (...) {
-        return SR_RETURN_CODE_UNEXPECTED_ERROR;
+        context->userContext = new(std::nothrow) SRFfxApiPrivateData();
+        return context->userContext ? SR_RETURN_CODE_OK : SR_RETURN_CODE_ERROR;
     }
 
-    SR_API SRReturnCode srFfxApiInitUpscaleContext(SRUpscaleContext *context) {
+    SR_API SRReturnCode srFfxApiInitUpscaleContext(SRUpscaleContext *context) try {
         if (!context || !context->userContext) {
             return SR_RETURN_CODE_NULL_POINTER;
         }
-        const auto *privateData =
-                static_cast<SRFfxApiPrivateData *>(context->userContext);
-        if (!privateData->contextCreated || !privateData->context) {
+        auto &data = *static_cast<SRFfxApiPrivateData *>(context->userContext);
+        if (data.module) {
+            return SR_RETURN_CODE_INVALID_ARGUMENT;
+        }
+        const auto &desc = context->desc;
+        const char *dllPath = nullptr;
+        srParamsGetString(&desc.extraParams, SR_FFX_API_DLL_PATH_PARAM, &dllPath, nullptr);
+        const auto path = utf8ToWide(dllPath);
+        if (path.empty()) {
+            return SR_RETURN_CODE_INVALID_ARGUMENT;
+        }
+        data.module = LoadLibraryExW(path.c_str(), nullptr,
+                                     LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+        if (!data.module) {
+            report(&desc, SR_MESSAGE_TYPE_ERROR, L"无法加载 amd_fidelityfx_loader_vk.dll");
+            return SR_RETURN_CODE_CANNOT_FIND_LIBRARY;
+        }
+        ffxLoadFunctions(&data.functions, data.module);
+        if (!data.functions.CreateContext || !data.functions.DestroyContext ||
+            !data.functions.Query || !data.functions.Dispatch) {
+            return SR_RETURN_CODE_INVALID_PROVIDER_LIBRARY;
+        }
+
+        const auto &vk = desc.renderDeviceInfo.vulkan;
+        ffxCreateContextDescUpscaleVersion version = {};
+        version.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE_VERSION;
+        version.version = FFX_UPSCALER_VERSION;
+        ffxCreateBackendVKDesc backend = {};
+        backend.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK;
+        backend.header.pNext = &version.header;
+        backend.deviceContext = {vk.device, vk.physicalDevice, reinterpret_cast<PFN_vkGetDeviceProcAddr>(vk.deviceProcAddr)};
+        ffxCreateContextDescUpscale create = {};
+        create.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
+        create.header.pNext = &backend.header;
+        create.flags = toFfxCreateFlags(desc.flags);
+        create.maxRenderSize = {desc.renderSize.x, desc.renderSize.y};
+        create.maxUpscaleSize = {desc.upscaledSize.x, desc.upscaledSize.y};
+        create.fpMessage = reinterpret_cast<ffxApiMessage>(desc.messageCallback);
+
+        ffxContext created = nullptr;
+        auto code = data.functions.CreateContext(&created, &create.header, nullptr);
+        if (code != FFX_API_RETURN_OK) {
+            report(&desc, SR_MESSAGE_TYPE_ERROR, (L"创建 FSR4 Vulkan 上下文失败，错误码：" + std::to_wstring(code)).c_str());
+            return fromFfxReturnCode(code);
+        }
+        data.context = created;
+
+        // 同一 DLL 也提供 FSR 2/3。检查实际选中的版本，不能用 SDK 头文件版本代替。
+        ffxQueryGetProviderVersion query = {};
+        query.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
+        code = data.functions.Query(&data.context, &query.header);
+        if (code != FFX_API_RETURN_OK) {
+            return fromFfxReturnCode(code);
+        }
+        unsigned major, minor, patch;
+        if (!query.versionName || std::sscanf(query.versionName, "%u.%u.%u", &major, &minor, &patch) != 3 || major != 4) {
+            report(&desc, SR_MESSAGE_TYPE_ERROR, L"当前 Vulkan 设备未选中 FSR 4 provider");
             return SR_RETURN_CODE_UNSUPPORTED;
         }
+        data.version.versionId = query.versionId;
+        data.version.versionNumber = FFX_UPSCALER_MAKE_VERSION(major, minor, patch);
+        report(&desc, SR_MESSAGE_TYPE_INFO, (L"FSR Vulkan provider: " + utf8ToWide(query.versionName)).c_str());
         return SR_RETURN_CODE_OK;
+    } catch (...) {
+        return SR_RETURN_CODE_UNEXPECTED_ERROR;
     }
 
     SR_API SRReturnCode srFfxApiDestroyUpscaleContext(SRUpscaleContext *context) {
@@ -428,14 +269,13 @@ extern "C" {
         }
 
         auto *privateData = static_cast<SRFfxApiPrivateData *>(context->userContext);
-        if (privateData->contextCreated) {
-            const ffxReturnCode_t code = privateData->functions.destroyContext(
+        if (privateData->context) {
+            const ffxReturnCode_t code = privateData->functions.DestroyContext(
                 &privateData->context,
                 nullptr);
             if (code != FFX_API_RETURN_OK) {
                 return fromFfxReturnCode(code);
             }
-            privateData->contextCreated = false;
             privateData->context = nullptr;
         }
         if (privateData->module && !FreeLibrary(privateData->module)) {
@@ -455,25 +295,14 @@ extern "C" {
             return SR_RETURN_CODE_NULL_POINTER;
         }
         auto *privateData = static_cast<SRFfxApiPrivateData *>(context->userContext);
-        if (!privateData->contextCreated || !privateData->context) {
+        if (!privateData->version.versionNumber) {
             return SR_RETURN_CODE_UNSUPPORTED;
         }
 
         switch (queryType) {
             case SR_UPSCALE_CONTEXT_QUERY_VERSION_INFO: {
-                ffxQueryGetProviderVersion query = {};
-                query.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
-                const ffxReturnCode_t code = privateData->functions.query(
-                    &privateData->context,
-                    &query.header);
-                if (code != FFX_API_RETURN_OK) {
-                    return fromFfxReturnCode(code);
-                }
-                static thread_local SRQueryVersionResult versionResult = {};
-                versionResult.versionId = query.versionId;
-                versionResult.versionNumber = FFX_UPSCALER_VERSION;
                 result->type = queryType;
-                result->data = &versionResult;
+                result->data = &privateData->version;
                 return SR_RETURN_CODE_OK;
             }
             case SR_UPSCALE_CONTEXT_QUERY_GPU_MEMORY_INFO: {
@@ -483,7 +312,7 @@ extern "C" {
                 query.header.type =
                         FFX_API_QUERY_DESC_TYPE_UPSCALE_GPU_MEMORY_USAGE;
                 query.gpuMemoryUsageUpscaler = &usage;
-                const ffxReturnCode_t code = privateData->functions.query(
+                const ffxReturnCode_t code = privateData->functions.Query(
                     &privateData->context,
                     &query.header);
                 if (code != FFX_API_RETURN_OK) {
@@ -512,29 +341,29 @@ extern "C" {
         if (!context || !context->userContext || !desc) {
             return SR_RETURN_CODE_NULL_POINTER;
         }
-        if (desc->commandList.renderApiType != SR_RENDER_API_TYPE_D3D12) {
+        if (desc->commandList.renderApiType != SR_RENDER_API_TYPE_VULKAN) {
             return SR_RETURN_CODE_UNSUPPORTED_RENDER_API;
         }
-        if (!desc->commandList.apiCommandBuffer.d3d12.commandList) {
+        if (!desc->commandList.apiCommandBuffer.vulkan.commandBuffer) {
             return SR_RETURN_CODE_INVALID_ARGUMENT;
         }
 
         auto *privateData = static_cast<SRFfxApiPrivateData *>(context->userContext);
-        if (!privateData->contextCreated || !privateData->context) {
+        if (!privateData->version.versionNumber) {
             return SR_RETURN_CODE_UNSUPPORTED;
         }
         ffxDispatchDescUpscale dispatchDesc = {};
         dispatchDesc.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
-        dispatchDesc.commandList = desc->commandList.apiCommandBuffer.d3d12.commandList;
-        dispatchDesc.color = toFfxResource(desc->color, SR_RESOURCE_STATE_COMPUTE_READ);
-        dispatchDesc.depth = toFfxResource(desc->depth, SR_RESOURCE_STATE_COMPUTE_READ);
-        dispatchDesc.motionVectors = toFfxResource(desc->motionVectors, SR_RESOURCE_STATE_COMPUTE_READ);
-        dispatchDesc.exposure = toFfxResource(desc->exposure, SR_RESOURCE_STATE_COMPUTE_READ);
-        dispatchDesc.reactive = toFfxResource(desc->reactive, SR_RESOURCE_STATE_COMPUTE_READ);
+        dispatchDesc.commandList = desc->commandList.apiCommandBuffer.vulkan.commandBuffer;
+        dispatchDesc.color = toFfxResource(desc->color, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        dispatchDesc.depth = toFfxResource(desc->depth, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        dispatchDesc.motionVectors = toFfxResource(desc->motionVectors, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        dispatchDesc.exposure = toFfxResource(desc->exposure, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        dispatchDesc.reactive = toFfxResource(desc->reactive, FFX_API_RESOURCE_STATE_COMPUTE_READ);
         dispatchDesc.transparencyAndComposition = toFfxResource(
             desc->transparencyAndComposition,
-            SR_RESOURCE_STATE_COMPUTE_READ);
-        dispatchDesc.output = toFfxResource(desc->output, SR_RESOURCE_STATE_UNORDERED_ACCESS);
+            FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        dispatchDesc.output = toFfxResource(desc->output, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
         dispatchDesc.jitterOffset = {desc->jitterOffset.x, desc->jitterOffset.y};
         dispatchDesc.motionVectorScale = {desc->motionVectorScale.x, desc->motionVectorScale.y};
         dispatchDesc.renderSize = {desc->renderSize.x, desc->renderSize.y};
@@ -550,15 +379,9 @@ extern "C" {
         dispatchDesc.viewSpaceToMetersFactor = desc->viewSpaceToMetersFactor;
         dispatchDesc.flags = desc->flags;
 
-        return fromFfxReturnCode(privateData->functions.dispatch(
+        return fromFfxReturnCode(privateData->functions.Dispatch(
             &privateData->context,
             &dispatchDesc.header));
-    }
-
-    SR_API SRReturnCode srFfxApiShutdown() {
-        return retryRetainedModules()
-                   ? SR_RETURN_CODE_OK
-                   : SR_RETURN_CODE_UNEXPECTED_ERROR;
     }
 
     SR_API SRUpscaleContextCallbacks srGetFfxApiUpscaleCallbacks() {
@@ -568,7 +391,7 @@ extern "C" {
             .pDestroy = srFfxApiDestroyUpscaleContext,
             .pQuery = reinterpret_cast<SRQueryFunc>(srFfxApiQueryUpscale),
             .pDispatchUpscale = srFfxApiDispatchUpscale,
-            .pShutdown = srFfxApiShutdown,
+            .pShutdown = nullptr,
         };
         return callbacks;
     }

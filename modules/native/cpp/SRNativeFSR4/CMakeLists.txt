@@ -3,7 +3,7 @@ project(SuperResolutionNativeFSR4)
 message(STATUS "生成FSR4模块")
 
 if (NOT ON_WINDOWS)
-    message(FATAL_ERROR "${LIB_PLATFORM} 平台不支持FSR4（FFX API 仅支持 Windows D3D12）")
+    message(FATAL_ERROR "${LIB_PLATFORM} 平台不支持FSR4（FFX API 仅支持 Windows Vulkan）")
 endif ()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -17,8 +17,8 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 include_directories(
         ${PROJECT_SOURCE_DIR}/include
         ${PROJECT_SOURCE_DIR}/../SRNativeMain/include
-        ${PROJECT_SOURCE_DIR}/../third_party/FidelityFX/2.3.0/api/include
-        ${PROJECT_SOURCE_DIR}/../third_party/FidelityFX/2.3.0/upscalers/include
+        ${PROJECT_SOURCE_DIR}/../third_party/FidelityFX/2.4.0/api/include
+        ${PROJECT_SOURCE_DIR}/../third_party/FidelityFX/2.4.0/upscalers/include
         ${PROJECT_SOURCE_DIR}/src
 )
 

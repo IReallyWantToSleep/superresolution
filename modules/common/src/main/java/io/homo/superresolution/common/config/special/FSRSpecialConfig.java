@@ -45,22 +45,23 @@ public class FSRSpecialConfig extends SpecialConfig {
     protected void buildDescriptions(Map<String, SpecialConfigDescription<?>> map) {
         map.put(
                 "version",
-                new SpecialConfigDescription<>()
-                        .setValue(getSpecialConfigs().FSR.VERSION.get())
+                new SpecialConfigDescription<FSRVersion>()
+                        .setValueSupplier(() -> VERSION.get().resolve())
                         .setDefaultValue(FSRVersion.V2)
-                        .setValueNameSupplier((variant) -> switch ((FSRVersion) variant) {
-                            case V2 -> Optional.of(Component.literal("2.3.3"));
-                            case V3 -> Optional.of(Component.literal("3.1.4"));
-                        })
+                        .setValueNameSupplier(version -> Optional.of(Component.literal(version.displayName)))
                         .setName(Component.translatable("superresolution.screen.config.special.fsr.version.name"))
                         .setTooltip(Component.translatable("superresolution.screen.config.special.fsr.version.tooltip"))
                         .setKey("version")
                         .setSaveConsumer((v) -> {
-                            if (getSpecialConfigs().FSR.VERSION.get() != v) {
-                                getSpecialConfigs().FSR.VERSION.set(v);
-                                if (SuperResolutionAPI.getCurrentAlgorithmDescription() == AlgorithmDescriptions.FSR) {
-                                    SuperResolution.recreateAlgorithm();
-                                }
+                            FSRVersion previous = VERSION.get();
+                            if (previous == v) {
+                                return;
+                            }
+                            VERSION.set(v);
+                            if (SuperResolutionAPI.getCurrentAlgorithmDescription() == AlgorithmDescriptions.FSR
+                                    && !SuperResolution.recreateAlgorithm()) {
+                                VERSION.set(previous);
+                                SuperResolution.recreateAlgorithm();
                             }
                         })
                         .setType(ConfigSpecType.ENUM)

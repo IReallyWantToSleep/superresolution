@@ -15,6 +15,8 @@ import com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanFeature;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanPNextStruct;
+import org.lwjgl.vulkan.VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR;
+import org.lwjgl.vulkan.VkPhysicalDeviceSubgroupSizeControlFeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceMutableDescriptorTypeFeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceOpticalFlowFeaturesNV;
 import org.lwjgl.vulkan.VkPhysicalDevicePrivateDataFeaturesEXT;
@@ -83,6 +85,16 @@ public class VKOnly_SuperResolutionFeatures {
             )
     );
     @Unique
+    private static final FeatureSet SR_FSR4 = new FeatureSet(
+            "SuperResolution FSR4",
+            Set.of("VK_KHR_compute_shader_derivatives", "VK_EXT_subgroup_size_control"),
+            Set.of(
+                    new VulkanFeature(VulkanFeatureSets.VK12_FEATURES_STRUCT, "descriptorBindingPartiallyBound"),
+                    new VulkanFeature(new VulkanPNextStruct(VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR.class), "computeDerivativeGroupLinear"),
+                    new VulkanFeature(new VulkanPNextStruct(VkPhysicalDeviceSubgroupSizeControlFeaturesEXT.class), "subgroupSizeControl")
+            )
+    );
+    @Unique
     private static final FeatureSet SR_WIN32_OPTIONAL = new FeatureSet(
             "SuperResolution Win32 external handles",
             Set.of(
@@ -110,6 +122,9 @@ public class VKOnly_SuperResolutionFeatures {
     private static void sr$addOptionalFeatures(CallbackInfoReturnable<Set<FeatureSet>> cir) {
         Set<FeatureSet> sets = cir.getReturnValue();
         sets.add(SR_OPTIONAL);
+        if (org.lwjgl.system.Platform.get() == org.lwjgl.system.Platform.WINDOWS) {
+            sets.add(SR_FSR4);
+        }
         sets.add(SR_WIN32_OPTIONAL);
         sets.add(SR_UNIX_OPTIONAL);
     }

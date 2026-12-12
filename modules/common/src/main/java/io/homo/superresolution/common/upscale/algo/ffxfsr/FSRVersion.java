@@ -18,7 +18,46 @@
 
 package io.homo.superresolution.common.upscale.algo.ffxfsr;
 
+import io.homo.superresolution.api.registry.ExtraResource;
+import io.homo.superresolution.api.registry.ExtraResources;
+import io.homo.superresolution.core.NativeLibManager;
+import io.homo.superresolution.core.RenderSystems;
+import io.homo.superresolution.core.SuperResolutionConstants;
+
 public enum FSRVersion {
-    V2,
-    V3
+    V2(0x8000002, "2.3.3"),
+    V3(0x8000003, "3.1.4"),
+    V4(0x8000006, "4.1.2");
+
+    static final String LOADER_DLL = "amd_fidelityfx_loader_vk.dll";
+    public static final ExtraResources V4_RESOURCES = ExtraResources.builder()
+            .add(library(LOADER_DLL))
+            .add(library("amd_fidelityfx_upscaler_vk.dll"))
+            .build();
+
+    final int providerId;
+    public final String displayName;
+
+    FSRVersion(int providerId, String displayName) {
+        this.providerId = providerId;
+        this.displayName = displayName;
+    }
+
+    private static ExtraResource library(String name) {
+        return ExtraResource.builder(name)
+                .addRemote(() -> "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/Kits/FidelityFX/signedbin/" + name, "Github")
+                .build();
+    }
+
+    public boolean supported() {
+        return this != V4 || (NativeLibManager.LIB_SUPER_RESOLUTION_FSR4 != null
+                && RenderSystems.isSupportVulkan() && RenderSystems.vulkan().hasFsr4Features());
+    }
+
+    public FSRVersion resolve() {
+        if (this == V4 && (!supported() || !V4_RESOURCES.checkAll(SuperResolutionConstants.NATIVE_LIBRARIES_DIR).isEmpty())) {
+            return V2;
+        }
+        return this;
+    }
 }

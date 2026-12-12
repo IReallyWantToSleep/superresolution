@@ -33,10 +33,8 @@ import io.homo.superresolution.common.upscale.algo.dlss.DLSS;
 import io.homo.superresolution.common.upscale.algo.dlss.NgxDlssLatestProvider;
 import io.homo.superresolution.common.upscale.algo.dlssrr.DLSSRR;
 import io.homo.superresolution.common.upscale.algo.ffxfsr.FfxFSR;
-import io.homo.superresolution.common.upscale.algo.ffxfsr.FfxFSR4D3D12;
 import io.homo.superresolution.common.upscale.algo.none.None;
 import io.homo.superresolution.common.upscale.algo.xess.XeSS;
-import io.homo.superresolution.core.NativeLibManager;
 import io.homo.superresolution.core.graphics.opengl.Gl;
 import net.minecraft.network.chat.Component;
 
@@ -51,7 +49,6 @@ public class AlgorithmDescriptions {
             .displayName("None")
             .graphicsPath(OPENGL, OPENGL)
             .graphicsPath(VULKAN, VULKAN)
-            .graphicsPath(D3D12, D3D12)
             .requirement(Requirement.nothing())
             .build();
     private static final List<QualityPreset> FSR_QUALITY_PRESETS = List.of(
@@ -96,43 +93,6 @@ public class AlgorithmDescriptions {
             .qualityPresets(FSR_QUALITY_PRESETS)
             .customUpscaleRatio(true)
             .build();
-    public static final AlgorithmDescription<FfxFSR4D3D12> FSR4_D3D12 =
-            AlgorithmDescription.builder(FfxFSR4D3D12.class)
-                    .briefName("AMD FSR 4")
-                    .codeName("fsr4_d3d12")
-                    .displayName("AMD FidelityFX Super Resolution 4")
-                    .graphicsPath(OPENGL, D3D12)
-                    .graphicsPath(VULKAN, D3D12)
-                    .requirement(
-                            Requirement.nothing()
-                                    .addSupportedOS(new OperatingSystem(
-                                            SystemArchitecture.X86_64,
-                                            OperatingSystemType.WINDOWS))
-                                    .requiredGlExtension("GL_EXT_memory_object")
-                                    .requiredGlExtension("GL_EXT_semaphore")
-                                    .glMajorVersion(4)
-                                    .glMinorVersion(6)
-                                    .isTrue(NativeLibManager::d3d12Available)
-                    )
-                    .extraResources(
-                            ExtraResources.builder()
-                                    .add(ExtraResource.builder(
-                                                    FfxFSR4D3D12.UPSCALER_DLL_NAME)
-                                            .addRemote(
-                                                    () -> "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.3.0/Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll",
-                                                    "Github"
-                                            )
-                                            .addRemote(
-                                                    () -> "https://api.fuukir.cn/dl/sr/amd_fidelityfx_upscaler_dx12.dll",
-                                                    "Mirror"
-                                            )
-                                            .build())
-                                    .build()
-                    )
-                    .supportJitter(true)
-                    .qualityPresets(FSR_QUALITY_PRESETS)
-                    .customUpscaleRatio(true)
-                    .build();
     private static final List<QualityPreset> XESS_QUALITY_PRESETS = List.of(
             new QualityPreset()
                     .setName(Component.translatable("superresolution.algo.preset.xess.ultra_performance"))
@@ -329,7 +289,6 @@ public class AlgorithmDescriptions {
     public static void registryAlgorithms() {
         AlgorithmRegistry.registry(NONE);
         AlgorithmRegistry.registry(FSR);
-        AlgorithmRegistry.registry(FSR4_D3D12);
         AlgorithmRegistry.registry(XESS);
         AlgorithmRegistry.registry(DLSS);
         if (SuperResolutionConfig.isEnableDlssRayReconstruction()) {

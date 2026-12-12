@@ -82,8 +82,7 @@ public class SRCompatV3Processor implements SRCompatProcessor {
                 description.equals(AlgorithmDescriptions.FSR) ||
                         description.equals(AlgorithmDescriptions.DLSS) ||
                         description.equals(AlgorithmDescriptions.DLSSRR) ||
-                        description.equals(AlgorithmDescriptions.XESS) ||
-                        description.equals(AlgorithmDescriptions.FSR4_D3D12)
+                        description.equals(AlgorithmDescriptions.XESS)
         ) {
             return false;
         } else {
@@ -111,7 +110,7 @@ public class SRCompatV3Processor implements SRCompatProcessor {
 
     @Override
     public Vector2f adaptJitterForAlgorithm(Vector2f rawJitter, AbstractAlgorithm algorithm, SRShaderCompatData config, AlgorithmDescription<?> description) {
-        if (!SuperResolutionConfig.isFlipVkGlInteropResourcesY() && !description.equals(AlgorithmDescriptions.FSR4_D3D12)) {
+        if (!SuperResolutionConfig.isFlipVkGlInteropResourcesY()) {
             return rawJitter.mul(1,-1);
         }
         return rawJitter;
@@ -123,8 +122,7 @@ public class SRCompatV3Processor implements SRCompatProcessor {
                 description.equals(AlgorithmDescriptions.FSR) ||
                         description.equals(AlgorithmDescriptions.DLSS) ||
                         description.equals(AlgorithmDescriptions.DLSSRR) ||
-                        description.equals(AlgorithmDescriptions.XESS) ||
-                        description.equals(AlgorithmDescriptions.FSR4_D3D12)
+                        description.equals(AlgorithmDescriptions.XESS)
         ) {
             return rawJitter.mul(1, -1);
         } else {
