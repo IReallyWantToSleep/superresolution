@@ -39,6 +39,7 @@ import io.homo.superresolution.core.graphics.impl.shader.ShaderType;
 import io.homo.superresolution.core.graphics.impl.shader.uniform.ShaderResourceAccess;
 import io.homo.superresolution.core.graphics.impl.texture.*;
 import io.homo.superresolution.core.graphics.impl.vertex.*;
+import io.homo.superresolution.core.graphics.vulkan.VulkanDevice;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.system.MemoryUtil;
 
@@ -1117,7 +1118,6 @@ public final class NanoVGRhiBridge {
         pipeline.setScissor(0, 0, Math.max(1, (int) viewportWidth), Math.max(1, (int) viewportHeight));
         commandBuffer.bindPipeline(pipeline);
         commandBuffer.draw(dynamicVertexBuffer, drawCommand.vertexCount, drawCommand.firstVertex);
-        renderState.endIfNeeded(commandBuffer);
     }
 
     private static void prepareLiquidGlassResources(IDevice device, List<DrawCommand> drawCommands) {
@@ -1207,7 +1207,9 @@ public final class NanoVGRhiBridge {
             );
             source = resources.textures[target];
         }
-        commandBuffer.memoryBarrier(MemoryBarrierType.ALL);
+        if (!(commandBuffer.getDevice() instanceof VulkanDevice)) {
+            commandBuffer.memoryBarrier(MemoryBarrierType.ALL);
+        }
         return source;
     }
 
@@ -1763,7 +1765,9 @@ public final class NanoVGRhiBridge {
             }
             commandBuffer.endRenderPass();
             renderPassActive = false;
-            commandBuffer.memoryBarrier(MemoryBarrierType.ALL);
+            if (!(commandBuffer.getDevice() instanceof VulkanDevice)) {
+                commandBuffer.memoryBarrier(MemoryBarrierType.ALL);
+            }
         }
     }
 

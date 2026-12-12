@@ -18,24 +18,22 @@
 
 package io.homo.superresolution.neoforge.mixin.compat.iris;
 
-import io.homo.superresolution.common.compat.iris.IrisFramebufferUtils;
-import net.irisshaders.iris.compat.dh.DHCompatInternal;
-import net.irisshaders.iris.gl.framebuffer.GlFramebuffer;
+
 import org.spongepowered.asm.mixin.Mixin;
+
+
+#if MC_VER < MC_26_3
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import io.homo.superresolution.common.compat.iris.IrisFramebufferUtils;
+import net.irisshaders.iris.compat.dh.DHCompatInternal;
+import net.irisshaders.iris.gl.framebuffer.GlFramebuffer;
 
 @Mixin(value = DHCompatInternal.class, remap = false)
 public class DHCompatInternalMixin {
-    @Shadow
-    private GlFramebuffer dhGenericFramebuffer;
-
-    @Shadow
-    private GlFramebuffer dhShadowFramebuffer;
-
     @Shadow
     private GlFramebuffer dhWaterFramebuffer;
 
@@ -51,10 +49,6 @@ public class DHCompatInternalMixin {
         if (dhWaterFramebuffer != null && IrisFramebufferUtils.getFramebufferDepthAttachment(dhWaterFramebuffer.getId()) != depthTex) {
             sr$reconnectTextures(depthTex);
         }
-
-        if (dhGenericFramebuffer != null && IrisFramebufferUtils.getFramebufferDepthAttachment(dhWaterFramebuffer.getId()) != depthTex) {
-            sr$reconnectTextures(depthTex);
-        }
     }
 
     @Unique
@@ -66,9 +60,6 @@ public class DHCompatInternalMixin {
         if (dhWaterFramebuffer != null) {
             dhWaterFramebuffer.addDepthAttachment(depthTex);
         }
-        if (dhGenericFramebuffer != null) {
-            dhGenericFramebuffer.addDepthAttachment(depthTex);
-        }
         #else
         if (dhTerrainFramebuffer != null) {
             dhTerrainFramebuffer.addDepthAttachmentBypass(depthTex);
@@ -76,9 +67,11 @@ public class DHCompatInternalMixin {
         if (dhWaterFramebuffer != null) {
             dhWaterFramebuffer.addDepthAttachmentBypass(depthTex);
         }
-        if (dhGenericFramebuffer != null) {
-            dhGenericFramebuffer.addDepthAttachmentBypass(depthTex);
-        }
         #endif
     }
 }
+#else
+@Mixin(targets = "net.irisshaders.iris.compat.dh.DHCompatInternal", remap = false)
+public class DHCompatInternalMixin {
+}
+#endif

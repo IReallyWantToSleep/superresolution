@@ -63,7 +63,7 @@ public class LiquidGlassMaterialNavigationDrawer extends MaterialNavigationDrawe
                         0.8f
                 ),
                 LiquidGlassColorControls.DEFAULT,
-                LiquidGlassTint.from(Color.rgba(28, 27, 32, 0.45f), 0f)
+                LiquidGlassTint.from(Color.rgba(27, 27, 27, 0.4f), 0f)
         );
         drawSelectionBackground(ctx, bounds);
     }

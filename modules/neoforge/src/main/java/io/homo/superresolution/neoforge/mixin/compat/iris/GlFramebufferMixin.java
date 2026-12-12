@@ -17,6 +17,8 @@
  */
 
 package io.homo.superresolution.neoforge.mixin.compat.iris;
+import org.spongepowered.asm.mixin.Mixin;
+#if MC_VER < MC_26_3
 
 import io.homo.superresolution.common.SuperResolution;
 import net.irisshaders.iris.gl.GlResource;
@@ -24,7 +26,6 @@ import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.framebuffer.GlFramebuffer;
 import net.irisshaders.iris.gl.texture.DepthBufferFormat;
 import net.irisshaders.iris.pbr.TextureInfoCache;
-import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -134,3 +135,8 @@ public abstract class GlFramebufferMixin extends GlResource {
         return DepthBufferFormat.fromGlEnumOrDefault(format).isCombinedStencil() ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT;
     }
 }
+#else
+@Mixin(targets = "net.minecraft.client.Minecraft", remap = false)
+public class GlFramebufferMixin {
+}
+#endif
