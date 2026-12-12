@@ -19,6 +19,9 @@
 package io.homo.superresolution.core.gui.core;
 
 import io.homo.superresolution.core.gui.MaterialScheme;
+import io.homo.superresolution.core.gui.core.animator.Animator;
+import io.homo.superresolution.core.gui.core.animator.BezierInterpolator;
+import io.homo.superresolution.core.gui.core.animator.TimeInterpolator;
 import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassColorControls;
 import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassParameters;
 import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassTint;
@@ -28,6 +31,23 @@ import io.homo.superresolution.core.gui.widgets.glass.LiquidGlassStyle;
 import io.homo.superresolution.core.utils.Color;
 
 public class LiquidGlassTooltipRenderer extends TooltipRenderer {
+    @Override
+    protected void animateSize(Animator.FloatAnimator animator, float target) {
+        if (animator.targetValue() != null && Float.compare(animator.targetValue(), target) == 0) {
+            return;
+        }
+        animator
+                .fromTo(animator.get() == null ? 0f : animator.get(), target)
+                .duration(210)
+                .timeInterpolator(BezierInterpolator.of(.12,1.25,.2,1.17))
+                .start();
+    }
+
+    @Override
+    protected boolean usesScaleTransition() {
+        return true;
+    }
+
     @Override
     protected void drawBackground(RenderContext ctx, MaterialScheme scheme, Rectangle bounds, float radius) {
         ctx.resetScissor();

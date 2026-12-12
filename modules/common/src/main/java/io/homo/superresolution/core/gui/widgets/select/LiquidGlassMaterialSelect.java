@@ -38,7 +38,7 @@ public class LiquidGlassMaterialSelect<T> extends MaterialSelect<T> {
         this.directionalAnimator = Animator.ofFloat(0f, 0f)
                 .duration(DIRECTIONAL_ANIMATION_DURATION)
                 .timeInterpolator(BezierInterpolator.of(
-                       0,1.6,.71,.97
+                       0,1.7,.71,.97
                 ));
     }
 

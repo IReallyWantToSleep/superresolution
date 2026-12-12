@@ -140,11 +140,11 @@ public class LiquidGlassMaterialMenu extends MaterialMenu {
 
     private void drawGlassSelection(RenderContext ctx, Rectangle bounds) {
         Color tint = style().colors().selectedItemBackground(scheme()).copy()
-                .alpha(scheme().theme() == MaterialTheme.Dark ? 0.35f : 0.65f);
+                .alpha(0.25f);
         ctx.roundedRectLiquidGlass(
                 bounds.x, bounds.y, bounds.width, bounds.height,
                 12f,
-                new LiquidGlassParameters(-45f, 0.5f, 0.7f, 100f, 0.5f, 2f),
+                new LiquidGlassParameters(-45f, 0.5f, 0.7f, 100f, 0.5f, 0f),
                 LiquidGlassColorControls.DEFAULT,
                 LiquidGlassTint.from(tint, 0f)
         );

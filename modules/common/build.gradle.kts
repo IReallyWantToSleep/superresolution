@@ -342,6 +342,7 @@ shaderCompatSourceSet.runtimeClasspath += irisapiSourceSet.output
 
 testSourceSet.compileClasspath += shaderCompatSourceSet.output
 testSourceSet.runtimeClasspath += shaderCompatSourceSet.output
+testSourceSet.runtimeClasspath += materialSourceSet.output
 
 tasks.named<Jar>("jar") {
     from(irisapiSourceSet.output)

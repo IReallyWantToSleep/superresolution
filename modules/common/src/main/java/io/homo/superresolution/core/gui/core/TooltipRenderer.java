@@ -97,8 +97,8 @@ public class TooltipRenderer {
         if (currentAlpha <= 0.001f) {
             isHiding = false;
             lastTooltip = Tooltip.empty();
-            widthAnimator.set(0f);
-            heightAnimator.set(0f);
+            widthAnimator.cancel().fromTo(0f, 0f);
+            heightAnimator.cancel().fromTo(0f, 0f);
             return;
         }
 
@@ -128,36 +128,43 @@ public class TooltipRenderer {
         float width = textWidth + PADDING * 2;
         float height = textHeight + PADDING * 2;
         if (!tooltip.isEmpty()) {
-            widthAnimator
-                    .fromTo(widthAnimator.get() == null ? 0f : widthAnimator.get(), width)
-                    .duration(150)
-                    .timeInterpolator(TimeInterpolator.easeOutQuint())
-                    .start();
-            heightAnimator
-                    .fromTo(heightAnimator.get() == null ? 0f : heightAnimator.get(), height)
-                    .duration(150)
-                    .timeInterpolator(TimeInterpolator.easeOutQuint())
-                    .start();
+            animateSize(widthAnimator, width);
+            animateSize(heightAnimator, height);
         }
-        width = widthAnimator.get();
-        height = heightAnimator.get();
+        float positionWidth = usesScaleTransition() ? width : Math.max(widthAnimator.get(), 1f);
+        float positionHeight = usesScaleTransition() ? height : Math.max(heightAnimator.get(), 1f);
+        width = Math.max(widthAnimator.get(), 1f);
+        height = Math.max(heightAnimator.get(), 1f);
         Vector2f basePos = calculatePosition(
                 anchor.x,
                 anchor.y,
-                width,
-                height,
+                positionWidth,
+                positionHeight,
                 tooltipPos,
                 viewportWidth,
                 viewportHeight
         );
 
-        float baseX = Math.max(8, Math.min(basePos.x, viewportWidth - width - 8));
-        float baseY = Math.max(8, Math.min(basePos.y, viewportHeight - height - 8));
+        float baseX = Math.max(8, Math.min(basePos.x, viewportWidth - positionWidth - 8));
+        float baseY = Math.max(8, Math.min(basePos.y, viewportHeight - positionHeight - 8));
 
         float animatedWidth = Math.max(width, 20f);
+        if (usesScaleTransition()) {
+            // 先按目标尺寸定位，再让四个角围绕同一中心同步伸缩。
+            baseX += (positionWidth - animatedWidth) / 2f;
+            baseY += (positionHeight - height) / 2f;
+        }
 
         ctx.save();
-        ctx.pushAlpha(Math.min(currentAlpha, 1.0f));
+        ctx.pushAlpha(usesScaleTransition() && !isHiding ? 1f : Math.min(currentAlpha, 1.0f));
+        if (usesScaleTransition()) {
+            float centerX = baseX + animatedWidth / 2f;
+            float centerY = baseY + height / 2f;
+            ctx.pushTransform();
+            ctx.translate(centerX, centerY);
+            ctx.scale(currentAlpha, currentAlpha);
+            ctx.translate(-centerX, -centerY);
+        }
 
         drawBackground(ctx, scheme, new Rectangle(baseX, baseY, animatedWidth, height), radius);
 
@@ -187,8 +194,23 @@ public class TooltipRenderer {
         );
 
         ctx.resetScissor();
+        if (usesScaleTransition()) {
+            ctx.popTransform();
+        }
         ctx.popAlpha();
         ctx.restore();
+    }
+
+    protected void animateSize(Animator.FloatAnimator animator, float target) {
+        animator
+                .fromTo(animator.get() == null ? 0f : animator.get(), target)
+                .duration(150)
+                .timeInterpolator(TimeInterpolator.easeOutQuint())
+                .start();
+    }
+
+    protected boolean usesScaleTransition() {
+        return false;
     }
 
     protected void drawBackground(RenderContext ctx, MaterialScheme scheme,
@@ -221,8 +243,8 @@ public class TooltipRenderer {
         this.isHiding = false;
         alphaAnimator
                 .fromTo(alphaAnimator.get() == null ? 0f : alphaAnimator.get(), 1f)
-                .duration(100)
-                .timeInterpolator(TimeInterpolator.linear())
+                .duration(usesScaleTransition() ? 160 : 100)
+                .timeInterpolator(usesScaleTransition() ? TimeInterpolator.easeOutCubic() : TimeInterpolator.linear())
                 .start();
     }
 
@@ -234,8 +256,8 @@ public class TooltipRenderer {
         this.isHiding = true;
         alphaAnimator
                 .fromTo(alphaAnimator.get() == null ? 1f : alphaAnimator.get(), 0f)
-                .duration(100)
-                .timeInterpolator(TimeInterpolator.linear())
+                .duration(usesScaleTransition() ? 160 : 100)
+                .timeInterpolator(usesScaleTransition() ? TimeInterpolator.easeInCubic() : TimeInterpolator.linear())
                 .start();
     }
 
@@ -244,9 +266,9 @@ public class TooltipRenderer {
     }
 
     public void reset() {
-        alphaAnimator.set(0f);
-        widthAnimator.set(0f);
-        heightAnimator.set(0f);
+        alphaAnimator.cancel().fromTo(0f, 0f);
+        widthAnimator.cancel().fromTo(0f, 0f);
+        heightAnimator.cancel().fromTo(0f, 0f);
         isHiding = false;
         show = false;
         lastTooltip = Tooltip.empty();
