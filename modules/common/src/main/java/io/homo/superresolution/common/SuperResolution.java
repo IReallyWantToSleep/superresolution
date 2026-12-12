@@ -350,7 +350,9 @@ public final class SuperResolution implements Destroyable {
             candidate = algorithmDescription.createNewInstance();
             candidate.initialize(desc);
             currentAlgorithm = candidate;
-            previous.destroy();
+            if (previous != null) {
+                previous.destroy();
+            }
 
             // 算法创建时已按当前尺寸初始化，同步尺寸缓存避免渲染路径上重复重建。
             cachedWidth = RenderHandlerManager.getScreenWidth();
