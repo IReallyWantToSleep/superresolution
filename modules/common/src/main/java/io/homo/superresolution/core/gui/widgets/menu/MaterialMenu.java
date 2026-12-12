@@ -280,6 +280,13 @@ public class MaterialMenu extends MaterialContainerWidget<MaterialMenu> {
         return this;
     }
 
+    protected void drawSelectionBackground(RenderContext ctx, Rectangle groupBounds) {
+    }
+
+    protected boolean drawItemSelectionBackground(RenderContext ctx, Rectangle bounds, float alpha) {
+        return false;
+    }
+
     protected MaterialMenuGroup createGroup() {
         return new MaterialMenuGroup(this);
     }

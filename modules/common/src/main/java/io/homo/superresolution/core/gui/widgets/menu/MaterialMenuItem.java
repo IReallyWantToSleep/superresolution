@@ -187,20 +187,27 @@ public class MaterialMenuItem extends MaterialWidget<MaterialMenuItem> {
         MaterialMenuItemSize size = style().size();
         Color contentColor = style().colors().itemText(scheme());
         Color iconColor = style().colors().itemIcon(scheme());
-        Color selectedContentColor = style().colors().selectedItemText(scheme());
-        Color selectedIconColor = style().colors().selectedItemIcon(scheme());
+        boolean glassSelection = getParent() instanceof MaterialMenuGroup group
+                && group.getParent() instanceof LiquidGlassMaterialMenu;
+        Color selectedContentColor = glassSelection
+                ? scheme().onSurface() : style().colors().selectedItemText(scheme());
+        Color selectedIconColor = glassSelection
+                ? scheme().onSurface() : style().colors().selectedItemIcon(scheme());
         Rectangle bounds = getRawBounds();
 
         if (selectable && animProgress > 0) {
             float alpha = isDisabled() ? 0.15f : animProgress * 0.8f;
-            ctx.roundedRect(
-                    bounds.x,
-                    bounds.y,
-                    bounds.width,
-                    bounds.height,
-                    12,
-                    style().colors().selectedItemBackground(scheme()).copy().alpha(alpha),
-                    true);
+            if (!(getParent() instanceof MaterialMenuGroup group
+                    && group.drawItemSelectionBackground(ctx, bounds, alpha))) {
+                ctx.roundedRect(
+                        bounds.x,
+                        bounds.y,
+                        bounds.width,
+                        bounds.height,
+                        12,
+                        style().colors().selectedItemBackground(scheme()).copy().alpha(alpha),
+                        true);
+            }
             contentColor = contentColor.copy().lerp(selectedContentColor, animProgress);
             iconColor = iconColor.copy().lerp(selectedIconColor, animProgress);
         }

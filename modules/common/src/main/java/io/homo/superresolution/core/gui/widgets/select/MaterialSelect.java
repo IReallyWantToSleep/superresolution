@@ -72,11 +72,11 @@ public class MaterialSelect<T> extends MaterialContainerWidget<MaterialSelect<T>
     private MenuSide cachedMenuSide;
     private MenuAlign cachedMenuAlign;
 
-    private static final float DIRECTIONAL_ANIMATION_SCALE = 0.96f;
-    private static final float DIRECTIONAL_ANIMATION_OFFSET = 6.0f;
-    private static final long DIRECTIONAL_ANIMATION_DURATION = 200;
+    protected static final float DIRECTIONAL_ANIMATION_SCALE = 0.93f;
+    protected static final float DIRECTIONAL_ANIMATION_OFFSET = 6.0f;
+    protected static final long DIRECTIONAL_ANIMATION_DURATION = 200;
 
-    private final Animator.FloatAnimator directionalAnimator = Animator.ofFloat(0f, 0f)
+    protected Animator.FloatAnimator directionalAnimator = Animator.ofFloat(0f, 0f)
             .duration(DIRECTIONAL_ANIMATION_DURATION)
             .timeInterpolator(TimeInterpolator.easeOutCubic());
 

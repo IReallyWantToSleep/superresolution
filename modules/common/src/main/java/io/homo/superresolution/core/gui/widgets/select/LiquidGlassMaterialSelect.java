@@ -19,6 +19,7 @@
 package io.homo.superresolution.core.gui.widgets.select;
 
 import io.homo.superresolution.core.gui.core.animator.Animator;
+import io.homo.superresolution.core.gui.core.animator.BezierInterpolator;
 import io.homo.superresolution.core.gui.core.animator.TimeInterpolator;
 import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassColorControls;
 import io.homo.superresolution.core.gui.core.backends.render.LiquidGlassParameters;
@@ -34,6 +35,11 @@ import io.homo.superresolution.core.utils.Color;
 public class LiquidGlassMaterialSelect<T> extends MaterialSelect<T> {
     public LiquidGlassMaterialSelect() {
         super(LiquidGlassSelectField::new, LiquidGlassMaterialMenu::create);
+        this.directionalAnimator = Animator.ofFloat(0f, 0f)
+                .duration(DIRECTIONAL_ANIMATION_DURATION)
+                .timeInterpolator(BezierInterpolator.of(
+                       0,1.6,.71,.97
+                ));
     }
 
     public static <T> LiquidGlassMaterialSelect<T> create() {

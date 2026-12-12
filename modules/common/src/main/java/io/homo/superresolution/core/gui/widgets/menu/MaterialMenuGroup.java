@@ -161,6 +161,7 @@ public class MaterialMenuGroup extends MaterialContainerWidget<MaterialMenuGroup
                 backgroundColor);
         ctx.restore();
 
+        menu.drawSelectionBackground(ctx, bounds);
         for (ILayoutElement child : getChildren()) {
             if (child instanceof AbstractWidget<?> widget) {
                 if (widget.isVisible()) {
@@ -190,6 +191,10 @@ public class MaterialMenuGroup extends MaterialContainerWidget<MaterialMenuGroup
                 bottomLeft, bottomRight, topLeft, topRight);
         ctx.fillColor(backgroundColor);
         ctx.endPath(true);
+    }
+
+    protected boolean drawItemSelectionBackground(RenderContext ctx, Rectangle bounds, float alpha) {
+        return menu.drawItemSelectionBackground(ctx, bounds, alpha);
     }
 
     public MaterialMenuGroup addItem(MaterialMenuItem item) {
