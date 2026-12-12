@@ -10,7 +10,7 @@
 
 package io.homo.superresolution.common.mixin.framegeneration.v26_3;
 
-#if MC_VER == MC_26_3
+#if MC_VER == MC_26_3 || MC_VER == MC_26_4
 import com.mojang.blaze3d.platform.NativeLibrariesBootstrap;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

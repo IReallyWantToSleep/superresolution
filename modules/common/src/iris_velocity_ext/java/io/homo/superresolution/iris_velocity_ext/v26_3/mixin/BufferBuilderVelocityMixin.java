@@ -20,7 +20,11 @@ package io.homo.superresolution.iris_velocity_ext.v26_3.mixin;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+#if MC_VER > MC_26_3
+import com.mojang.blaze3d.vertex.VertexFormat;
+#else
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+#endif
 import io.homo.superresolution.common.config.SuperResolutionConfig;
 import io.homo.superresolution.iris_velocity_ext.v26_3.IrisExtVertexFormats;
 import io.homo.superresolution.iris_velocity_ext.v26_3.VelocityBufferBuilderAccess;

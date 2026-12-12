@@ -23,15 +23,10 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 
 #if MC_VER > MC_1_21_4
     #if MC_VER <= MC_1_21_11
-    //He delete this line on commit 09d38666d75667565cec2e34664260e32ad1e639, but we need to use it here.
-    //他这样做一定有他的道理
-    //草
     import com.mojang.blaze3d.opengl.GlDevice;
     #endif
 #if MC_VER >= MC_26_3
-import com.mojang.renderpearl.backend.opengl.DirectStateAccess;
-import com.mojang.renderpearl.backend.opengl.FrameBufferCache;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
+import com.mojang.renderpearl.backend.opengl.*;
 #else
 import com.mojang.blaze3d.opengl.GlTexture;
 import com.mojang.blaze3d.opengl.DirectStateAccess;
@@ -55,13 +50,13 @@ public class MinecraftRenderTargetUtil {
 
     static {
         try {
-#if MC_VER >= MC_26_3
+            #if MC_VER >= MC_26_3
             cachedGlDeviceClass = Class.forName("com.mojang.renderpearl.backend.opengl.GlDevice");
             cachedGpuDeviceClass = Class.forName("com.mojang.renderpearl.frontend.FrontendGpuDevice");
-#else
+            #else
             cachedGlDeviceClass = Class.forName("com.mojang.blaze3d.opengl.GlDevice");
             cachedGpuDeviceClass = Class.forName("com.mojang.blaze3d.systems.GpuDevice");
-#endif
+            #endif
             cachedGpuDeviceBackendField = cachedGpuDeviceClass.getDeclaredField("backend");
             cachedGpuDeviceBackendField.setAccessible(true);
             cachedGlDeviceDirectStateAccessMethod = cachedGlDeviceClass.getMethod("directStateAccess");
@@ -91,8 +86,8 @@ public class MinecraftRenderTargetUtil {
     #if MC_VER > MC_1_21_11
     public static int getFboId(RenderTarget renderTarget) {
         try {
-            //getDevice返回的不是GlDevice，而是一个像验证层的东西，它的backend字段才是实际GlDevice
-            //RenderSystem.getDevice()->GpuDevice.backend-->GlDevice.directStateAccess()-->GlTexture.getFbo()
+            // getDevice返回的不是GlDevice，而是一个像验证层的东西，它的backend字段才是实际GlDevice
+            // RenderSystem.getDevice()->GpuDevice.backend-->GlDevice.directStateAccess()-->GlTexture.getFbo()
             #if MC_VER > MC_26_1_2
             return ((
                     #if MC_VER >= MC_26_3
@@ -101,12 +96,20 @@ public class MinecraftRenderTargetUtil {
                     com.mojang.blaze3d.opengl.FrameBufferCache
                     #endif
                     )MinecraftUtils.getFrameBufferCache())
+                    #if MC_VER >= MC_26_3
+                    .getFbo(
+                            (DirectStateAccess) cachedGlDeviceDirectStateAccessMethod.invoke(cachedGpuDeviceBackendField.get(RenderSystem.getDevice())),
+                            List.of(((FrameBufferAttachment) Objects.requireNonNull(renderTarget.getColorTexture()))),
+                            (FrameBufferAttachment)renderTarget.getDepthTexture()
+                    );
+                    #else
                     .getFbo(
                             (DirectStateAccess) cachedGlDeviceDirectStateAccessMethod.invoke(cachedGpuDeviceBackendField.get(RenderSystem.getDevice())),
                             List.of(((GlTexture) Objects.requireNonNull(renderTarget.getColorTexture()))),
                             (GlTexture)renderTarget.getDepthTexture()
                     );
-            #else
+                    #endif
+    #else
             return ((GlTexture) Objects.requireNonNull(renderTarget.getColorTexture()))
                     .getFbo((DirectStateAccess) cachedGlDeviceDirectStateAccessMethod.invoke(cachedGpuDeviceBackendField.get(RenderSystem.getDevice())), renderTarget.getDepthTexture());
             #endif
@@ -125,7 +128,15 @@ public class MinecraftRenderTargetUtil {
         }
     }
     #endif
+    #if MC_VER >= MC_26_3
+    public static int getColorTexId(RenderTarget renderTarget) {
+        return ((io.homo.superresolution.common.mixin.core.accessor.GlTextureAccessor) Objects.requireNonNull(renderTarget.getColorTexture())).getId();
+    }
 
+    public static int getDepthTexId(RenderTarget renderTarget) {
+        return ((io.homo.superresolution.common.mixin.core.accessor.GlTextureAccessor) Objects.requireNonNull(renderTarget.getDepthTexture())).getId();
+    }
+    #else
     public static int getColorTexId(RenderTarget renderTarget) {
         return ((GlTexture) Objects.requireNonNull(renderTarget.getColorTexture())).glId();
     }
@@ -133,6 +144,7 @@ public class MinecraftRenderTargetUtil {
     public static int getDepthTexId(RenderTarget renderTarget) {
         return ((GlTexture) Objects.requireNonNull(renderTarget.getDepthTexture())).glId();
     }
+    #endif
 }
 #else
 public class MinecraftRenderTargetUtil {

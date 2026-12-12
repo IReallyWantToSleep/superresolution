@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-#if MC_VER > MC_1_21_8
+#if MC_VER > MC_1_21_8 && MC_VER < MC_26_4
 #if MC_VER >= MC_26_3
 @Mixin(com.mojang.renderpearl.backend.opengl.GlTextureView.class)
 #else

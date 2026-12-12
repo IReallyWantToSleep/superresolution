@@ -162,7 +162,7 @@ public final class PresentationBackendManager {
     }
 
     private static boolean isVulkanSupported() {
-        #if (MC_VER >= MC_1_21_11 && MC_VER < MC_26_2) || (MC_VER >= MC_1_21 && MC_VER < MC_1_21_2) || MC_VER == MC_1_20_1 || MC_VER == MC_26_2 || MC_VER == MC_26_3
+        #if (MC_VER >= MC_1_21_11 && MC_VER < MC_26_2) || (MC_VER >= MC_1_21 && MC_VER < MC_1_21_2) || MC_VER == MC_1_20_1 || MC_VER == MC_26_2 || MC_VER == MC_26_3 || MC_VER == MC_26_4
         return true;
         #else
         return false;

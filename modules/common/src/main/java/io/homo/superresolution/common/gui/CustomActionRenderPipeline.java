@@ -20,14 +20,17 @@ package io.homo.superresolution.common.gui;
 #if MC_VER > MC_1_21_5
 
 import net.minecraft.client.renderer.ShaderDefines;
-#if MC_VER >= MC_26_3
-import com.mojang.renderpearl.api.pipeline.*;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-#else
-import com.mojang.blaze3d.platform.*;
 import com.mojang.blaze3d.pipeline.*;
 import com.mojang.blaze3d.vertex.*;
+#if MC_VER >= MC_26_3
+#if MC_VER < MC_26_4
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+#endif
+import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.renderpearl.api.*;
+import com.mojang.blaze3d.vertex.*;
+#else
+import com.mojang.blaze3d.platform.*;
 import com.mojang.blaze3d.*;
 #endif
 
@@ -85,8 +88,10 @@ public class CustomActionRenderPipeline extends RenderPipeline {
                         DefaultVertexFormat.POSITION_TEX_COLOR,
                 },
                 PrimitiveTopology.QUADS,
-                0,
                 0
+                #if MC_VER < MC_26_4
+                , 0
+                #endif
         );
         #else
         super(

@@ -15,12 +15,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanFeature;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanPNextStruct;
-import org.lwjgl.vulkan.VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR;
-import org.lwjgl.vulkan.VkPhysicalDeviceSubgroupSizeControlFeaturesEXT;
-import org.lwjgl.vulkan.VkPhysicalDeviceMutableDescriptorTypeFeaturesEXT;
-import org.lwjgl.vulkan.VkPhysicalDeviceOpticalFlowFeaturesNV;
-import org.lwjgl.vulkan.VkPhysicalDevicePrivateDataFeaturesEXT;
-import org.lwjgl.vulkan.VkPhysicalDeviceShaderIntegerDotProductFeaturesKHR;
+import org.lwjgl.vulkan.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -52,6 +47,10 @@ public class VKOnly_SuperResolutionFeatures {
                     "VK_KHR_external_semaphore",
                     "VK_KHR_dedicated_allocation",
                     "VK_KHR_get_memory_requirements2",
+                    #if MC_VER > MC_26_3
+                    KHRPushDescriptor.VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME,
+                    KHRDynamicRendering.VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME,
+                    #endif
                     "VK_KHR_format_feature_flags2"
             ),
             Set.of()

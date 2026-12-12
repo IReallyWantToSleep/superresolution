@@ -77,13 +77,23 @@ public abstract class NanoVGScreen<T> extends WidgetEventScreen<T> {
     }
 
     #if MC_VER > MC_1_21_11
+    #if MC_VER > MC_26_3
     @Override
+    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor guiGraphics)
+    #else
     public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor guiGraphics, int mouseX_, int mouseY_, float partialTick)
+
+    #endif
     #else
     @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX_, int mouseY_, float partialTick)
     #endif
     {
+        #if MC_VER > MC_26_3
+        float mouseX_ = guiGraphics.mouseX();
+        float mouseY_ = guiGraphics.mouseY();
+        float partialTick = guiGraphics.partialTicks();
+        #endif
         float mouseX = (float) transformPos(mouseX_);
         float mouseY = (float) transformPos(mouseY_);
         drawBefore(guiGraphics, (int) mouseX, (int) mouseY, partialTick);

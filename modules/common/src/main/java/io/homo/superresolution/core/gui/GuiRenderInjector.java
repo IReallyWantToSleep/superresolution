@@ -78,12 +78,21 @@ public final class GuiRenderInjector {
                                     @Override
                                     public
                                     #if MC_VER >= MC_26_3
+                                    #if MC_VER > MC_26_3
+                                    net.minecraft.client.gui.GuiPipeline
+                                    #else
                                     com.mojang.renderpearl.api.pipeline.RenderPipeline
+                                    #endif
+
                                     #else
                                     com.mojang.blaze3d.pipeline.RenderPipeline
                                     #endif
                                     pipeline() {
+                                        #if MC_VER > MC_26_3
+                                        return net.minecraft.client.gui.GuiPipeline.of(()->new CustomActionRenderPipeline(renderAction));
+                                        #else
                                         return new CustomActionRenderPipeline(renderAction);
+                                        #endif
                                     }
 
                                     @Override
@@ -118,7 +127,11 @@ public final class GuiRenderInjector {
         int guiHeight = Math.max(1, Minecraft.getInstance().getWindow().getGuiScaledHeight());
         ((GuiGraphicsAccessor) guiGraphics).getGuiRenderState().addBlitToCurrentLayer(
                 new net.minecraft.client.renderer.state.gui.BlitRenderState(
+                        #if MC_VER > MC_26_3
+                        net.minecraft.client.gui.GuiPipeline.OPAQUE_TEXTURED_BACKGROUND,
+                        #else
                         net.minecraft.client.renderer.RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND,
+                        #endif
                         net.minecraft.client.gui.render.TextureSetup.singleTexture(target.textureView(), target.sampler()),
                         new org.joml.Matrix3x2f(),
                         0,

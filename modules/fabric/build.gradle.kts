@@ -5,7 +5,7 @@ import utils.registerNsightRunTasks
 
 plugins {
     id("multiloader-loader")
-    id("net.fabricmc.fabric-loom") version "1.18.2"
+    id("net.fabricmc.fabric-loom") version "1.20.1"
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -261,6 +261,7 @@ val irisVelocityExtMixinEntry = if (
     versionConfig.common.minecraftVersion.startsWith("26.1")
         || versionConfig.common.minecraftVersion == "26.2"
         || versionConfig.common.minecraftVersion == "26.3"
+        || versionConfig.common.minecraftVersion.startsWith("26.4")
 ) {
     ",\n        \"super_resolution.iris_velocity_ext.mixins.json\""
 } else {
@@ -280,9 +281,13 @@ tasks.named<ProcessResources>("processResources") {
                 "versionRange" to fabricVersionRange
             )
         )
+        // Loom 在配置阶段读取原始元数据，因此只在资源处理时追加可选 Mixin，避免裸 JSON 占位符。
         filter { line: String ->
             line.replace("\"{versionRange}\"", fabricVersionRange)
-                .replace("{irisVelocityExtMixin}", irisVelocityExtMixinEntry)
+                .replace(
+                    "\"super_resolution_irisapi.mixins.json\"",
+                    "\"super_resolution_irisapi.mixins.json\"$irisVelocityExtMixinEntry"
+                )
         }
     }
     if (gradle.extensions.extraProperties.properties["isUseDebugLib"] as? Boolean == true){

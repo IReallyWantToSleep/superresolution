@@ -34,7 +34,7 @@
         "super_resolution-fabric.mixins.json",
         "super_resolution-fabric-compat.mixins.json",
         "super_resolution.shadercompat.mixins.json",
-        "super_resolution_irisapi.mixins.json"{irisVelocityExtMixin}
+        "super_resolution_irisapi.mixins.json"
     ],
     "depends": {
         "fabricloader": "*",

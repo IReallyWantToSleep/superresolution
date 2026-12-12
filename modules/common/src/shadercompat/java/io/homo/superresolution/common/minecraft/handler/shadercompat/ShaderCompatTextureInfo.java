@@ -135,18 +135,6 @@ public class ShaderCompatTextureInfo {
         updateTexture(false);
     }
 
-    /**
-     * Brings this frame's input up to date: copies the region out of the Iris image, unless the
-     * input can be read where it is.
-     *
-     * @param allowReadInPlace whether every reader of this input this frame addresses texels from
-     *                         the origin, as the upscale interop and the frame-generation captures
-     *                         do. On Minecraft's Vulkan backend such an input with a region that
-     *                         starts at the origin is then read through a region-sized view of the
-     *                         Iris image instead of a per-frame copy. Pass false when a
-     *                         pre-processing pass reads it, since that may sample with normalized
-     *                         coordinates, which a view of the larger image would scale.
-     */
     public void updateTexture(boolean allowReadInPlace) {
         #if MC_VER >= MC_26_3
         readInPlace = false;

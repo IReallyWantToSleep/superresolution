@@ -25,7 +25,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(VulkanBackend.class)
 public abstract class MinecraftVulkanDeviceSetupMixin {
     @ModifyArg(
+            #if MC_VER >= MC_26_4
+            method = "createDevice(Ljava/lang/String;ILcom/mojang/renderpearl/api/device/GpuDebugOptions;)Lcom/mojang/renderpearl/api/device/GpuDevice;",
+            #else
             method = "createDevice(Lcom/mojang/renderpearl/api/device/GpuDebugOptions;)Lcom/mojang/renderpearl/api/device/GpuDevice;",
+            #endif
             at = @At(
                     value = "INVOKE",
                     target = "Lcom/mojang/renderpearl/backend/vulkan/VulkanBackend;createDevice(Lcom/mojang/renderpearl/backend/vulkan/init/FeatureSet;Lcom/mojang/renderpearl/backend/vulkan/VulkanPhysicalDevice;)Lorg/lwjgl/vulkan/VkDevice;"

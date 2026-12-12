@@ -25,7 +25,11 @@ import java.util.function.BooleanSupplier;
 @Mixin(VulkanDevice.class)
 public abstract class VulkanPresentationVulkanDeviceMixin {
     @Inject(method = "createSurface", at = @At("HEAD"), cancellable = true)
-    private void super_resolution$createSurface(long windowHandle, BooleanSupplier isIconified, CallbackInfoReturnable<GpuSurfaceBackend> cir) {
+    private void super_resolution$createSurface(long windowHandle, BooleanSupplier isIconified,
+                                             #if MC_VER >= MC_26_4
+                                             boolean dxgi,
+                                             #endif
+                                             CallbackInfoReturnable<GpuSurfaceBackend> cir) {
         if (PresentationBackendManager.isVulkanPresentationRequested()) {
             cir.setReturnValue(new VulkanPresentationGpuSurface((VulkanDevice) (Object) this, windowHandle, isIconified));
         }

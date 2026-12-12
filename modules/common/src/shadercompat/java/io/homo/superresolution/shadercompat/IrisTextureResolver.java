@@ -22,6 +22,7 @@ import com.google.common.collect.ImmutableSet;
 import io.homo.irisapi.ICompositeRendererAccessor;
 import io.homo.irisapi.IrisReflectionUtils;
 import io.homo.irisapi.NamedCompositePass;
+import io.homo.superresolution.common.mixin.core.accessor.GlTextureAccessor;
 import io.homo.superresolution.core.graphics.impl.texture.ITexture;
 import io.homo.superresolution.core.graphics.impl.texture.TextureFormat;
 import io.homo.superresolution.core.graphics.opengl.framebuffer.GlOnlyNameTexture;
@@ -31,9 +32,8 @@ import net.irisshaders.iris.targets.RenderTargets;
 
 import java.util.function.Function;
 #if MC_VER >= MC_26_3
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
-import com.mojang.renderpearl.backend.opengl.GlConst;
+import com.mojang.renderpearl.api.textures.*;
+import com.mojang.renderpearl.backend.opengl.*;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.mojang.renderpearl.backend.vulkan.VulkanConst;
 import io.homo.superresolution.core.RenderSystems;
@@ -111,10 +111,10 @@ public class IrisTextureResolver {
                     view.getWidth(0), view.getHeight(0), view.mipLevels(), VK_IMAGE_LAYOUT_GENERAL,
                     TextureUsages.create().sampler().storage().transferSource().transferDestination());
         }
-        if (view.texture() instanceof GlTexture glTexture) {
-            TextureFormat format = TextureFormat.fromGl(GlConst.toGlInternalId(glTexture.getFormat()));
+        if (view.texture() instanceof GlTextureAccessor glTexture) {
+            TextureFormat format = TextureFormat.fromGl(GlConst.toGlInternalId(((GpuTexture)glTexture).getFormat()));
             return new GlOnlyNameTexture(() -> format, () -> view.getWidth(0), () -> view.getHeight(0),
-                    () -> (long) glTexture.glId());
+                    () -> (long) glTexture.getId());
         }
         throw new IllegalStateException("Unsupported Iris texture backend: " + view.texture().getClass().getName());
     }

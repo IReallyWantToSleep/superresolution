@@ -25,7 +25,11 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import io.homo.superresolution.core.gui.b3d.B3DGuiVulkanTarget;
+#if MC_VER > MC_26_3
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+#else
 import net.minecraft.client.renderer.RenderPipelines;
+#endif
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 
@@ -71,7 +75,12 @@ public class GuiRendererMixin {
             if (target != null) {
                 for (int i = startIndex; i < endIndex; i++) {
                     GuiRendererDrawAccessor draw = (GuiRendererDrawAccessor) draws.get(i);
-                    if (draw.getPipeline() == RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND
+                    if (
+                            #if MC_VER > MC_26_3
+                            draw.getPipeline() == net.minecraft.client.gui.GuiPipeline.OPAQUE_TEXTURED_BACKGROUND.pipeline()
+                            #else
+                            draw.getPipeline() == RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND
+                            #endif
                             && draw.getTextureSetup().texure0() == target.textureView()) {
                         if (startIndex < i) {
                             original.call(label, mainRenderTarget, dynamicTransforms, startIndex, i);

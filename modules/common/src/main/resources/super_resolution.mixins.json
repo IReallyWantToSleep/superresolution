@@ -14,6 +14,7 @@
         "core.OptionsMixin",
         "core.VKOnly_SuperResolutionFeatures",
         "core.accessor.FrontendCommandEncoderAccessor",
+        "core.accessor.GlTextureAccessor",
         "core.accessor.LevelRendererAccessor",
         "core.accessor.MinecraftAccessor",
         "core.accessor.OptionInstanceAccessor",

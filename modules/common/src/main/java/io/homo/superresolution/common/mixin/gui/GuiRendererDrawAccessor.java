@@ -26,7 +26,11 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface GuiRendererDrawAccessor {
     @Accessor("pipeline")
 #if MC_VER >= MC_26_3
+    #if MC_VER > MC_26_3
+    com.mojang.blaze3d.pipeline.RenderPipeline getPipeline();
+    #else
     com.mojang.renderpearl.api.pipeline.RenderPipeline getPipeline();
+    #endif
 
     @Accessor("textureSetup")
     net.minecraft.client.gui.render.TextureSetup getTextureSetup();

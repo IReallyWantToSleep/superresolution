@@ -27,9 +27,9 @@ import java.io.InputStreamReader
 private val consoleReader = BufferedReader(InputStreamReader(System.`in`))
 
 plugins {
-    id("net.neoforged.moddev") version "2.0.147" apply false
-    id("net.fabricmc.fabric-loom") version "1.18.2" apply false
-    id("net.fabricmc.fabric-loom-remap") version "1.18.2" apply false
+    id("net.neoforged.moddev") version "2.0.150" apply false
+    id("net.fabricmc.fabric-loom") version "1.20.1" apply false
+    id("net.fabricmc.fabric-loom-remap") version "1.20.1" apply false
     id("multiversion")
     id("multiversion-neoform")
 }
@@ -96,6 +96,10 @@ allprojects {
 
         dependencies {
             configurations.configureEach {
+                // Mojang 修订版沿用 Minecraft 元数据，保留 FreeType 等模块各自的版本。
+                if ((rootProject.extra["versionConfig"] as multiversion.VersionConfig).common.lwjglVersion.endsWith("-mojang")) {
+                    return@configureEach
+                }
                 resolutionStrategy {
                     force("org.lwjgl:lwjgl:${(rootProject.extra["versionConfig"] as multiversion.VersionConfig).common.lwjglVersion}")
                     force("org.lwjgl:lwjgl-glfw:${(rootProject.extra["versionConfig"] as multiversion.VersionConfig).common.lwjglVersion}")

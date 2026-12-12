@@ -19,7 +19,7 @@
 package io.homo.superresolution.common.minecraft;
 
 import io.homo.superresolution.core.graphics.impl.texture.ITexture;
-#if MC_VER > MC_1_21_4
+#if MC_VER > MC_1_21_4 && MC_VER < MC_26_4
 import io.homo.superresolution.core.graphics.impl.framebuffer.IFrameBuffer;
 #if MC_VER >= MC_26_3
 import com.mojang.renderpearl.api.GpuFormat;

@@ -1,0 +1,80 @@
+{
+    "skip_build": false,
+    "unobfuscated": true,
+    "common": {
+        "java_version": 25,
+        "minecraft_version": "26.4",
+        "parchment_version": null,
+        "platforms": [
+            "fabric"
+        ],
+        "lwjgl_version": "3.4.3-mojang",
+        "architectury_api_version": null,
+        "neoforge": {
+            "minecraft_version_range": "[26.4,27.1)"
+        },
+        "fabric": {
+            "minecraft_version_range": [
+                "~26.4"
+            ]
+        },
+        "cloth_config_version": null,
+        "mod_artifact_minecraft_ver": "26.4",
+        "neoform_version": "26.4-1"
+    },
+    "fabric": {
+        "loader_version": "0.20.1",
+        "api_version": "0.169.3+26.4",
+        "dependencies": {
+            "modrinth": [
+                {
+                    "name": "iris",
+                    "version": "1.12.4+26.4-fabric"
+                },
+                {
+                    "name": "sodium",
+                    "version": "0.9.4+mc26.4"
+                },
+                {
+                    "name": "spark",
+                    "version": "1.10.201-fabric"
+                },
+                {
+                    "name": "fabric-permissions-api",
+                    "version": "0.6.1",
+                    "minecraft_version": "1.21.11"
+                }
+            ],
+            "local": [
+            ]
+        },
+        "modmenu_version": "22.0.0-rc.1"
+    },
+    "neoforge": {
+        "loader_version": "26.4.0.16-beta",
+        "dependencies": {
+            "modrinth": [
+                {
+                    "name": "iris",
+                    "version": "1.12.4+26.4-neoforge"
+                },
+                {
+                    "name": "spark",
+                    "version": "1.10.201-neoforge"
+                },
+                {
+                    "name": "sodium",
+                    "version": "0.9.4+mc26.4"
+                },
+                {
+                    "name": "distanthorizons",
+                    "version": "2.4.5-b-1.21.11",
+                    "compileOnly": true,
+                    "minecraft_version": "1.21.11"
+                }
+            ],
+            "local": [
+            ]
+        }
+    }
+}

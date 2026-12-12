@@ -60,18 +60,25 @@ public class ImguiMixin {
                     #endif
                     renderPass = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                     ()->"SR-Imgui",
-                    MinecraftUtils.getMainRenderTarget().getColorTextureView(),
-                    #if MC_VER >= MC_26_2
-                    Optional.empty()
-                    #else
-                    OptionalInt.empty()
-                    #endif
-            )) {
-                ImguiMain.getInstance().render();
+                            #if MC_VER > MC_26_3
+                            com.mojang.renderpearl.api.pipeline.RenderPassLayout.simple("Main",MinecraftUtils.getMainRenderTarget().getColorTextureView().texture().getFormat()),
+                            #endif
+                            MinecraftUtils.getMainRenderTarget().getColorTextureView()
+                                    #if MC_VER < MC_26_4,
+
+                               #if MC_VER >= MC_26_2
+                            Optional.empty()
+                            #else
+                            OptionalInt.empty()
+                            #endif
+                                    #endif
+
+                    )) {
+                        ImguiMain.getInstance().render();
+                    }
+                }
             }
-        }
-    }
-    #elif MC_VER > MC_1_21_11
+            #elif MC_VER > MC_1_21_11
     @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/util/profiling/ProfilerFiller;pop()V",ordinal = 2), method = "render")
     private void onRender(CallbackInfo ci) {
         if (!(SuperResolutionConfig.isEnableImgui())) return;

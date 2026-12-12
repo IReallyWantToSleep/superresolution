@@ -118,6 +118,7 @@ public class FrameBufferRenderTargetAdapter extends RenderTarget {
 
     #endif
     private void updateState() {
+        #if MC_VER < MC_26_4
         this.width = frameBuffer.getWidth();
         this.height = frameBuffer.getHeight();
         #if !(MC_VER > MC_1_21_6)
@@ -171,6 +172,7 @@ public class FrameBufferRenderTargetAdapter extends RenderTarget {
         }
 
         cachedFrameBufferHandle = currentFbHandle;
+        #endif
     }
 
 

@@ -19,7 +19,11 @@
 package io.homo.superresolution.iris_velocity_ext.v26_3;
 
 import com.mojang.renderpearl.api.GpuFormat;
+#if MC_VER > MC_26_3
+import com.mojang.blaze3d.vertex.VertexFormat;
+#else
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+#endif
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import io.homo.superresolution.iris_velocity_ext.v26_3.vertex_serializer.IrisEntityToTerrainVertexSerializer;
 import io.homo.superresolution.iris_velocity_ext.v26_3.vertex_serializer.ModelToEntityVertexSerializer;

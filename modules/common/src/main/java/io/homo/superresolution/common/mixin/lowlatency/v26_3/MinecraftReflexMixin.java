@@ -10,7 +10,7 @@
 
 package io.homo.superresolution.common.mixin.lowlatency.v26_3;
 
-#if MC_VER == MC_26_3
+#if MC_VER == MC_26_3 || MC_VER == MC_26_4
 import io.homo.superresolution.api.registry.lowlatency.LowLatencyDescription;
 import io.homo.superresolution.common.SuperResolution;
 import io.homo.superresolution.common.lowlatency.LowLatency;

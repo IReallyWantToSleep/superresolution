@@ -52,6 +52,23 @@ public interface VertexConsumerBakedQuadMixin {
         irisExt$detach();
     }
 
+    #if MC_VER > MC_26_3
+    @Inject(method = "putBakedQuadWithGlint", at = @At("HEAD"))
+    default void irisExt$attachBlockQuad(PoseStack.Pose pose, BakedQuad quad, QuadInstance instance, PoseStack.Pose sheetedDecalPose, CallbackInfo ci) {
+        VelocityBufferBuilderAccess access = irisExt$velocityAccess();
+        if (access == null) {
+            return;
+        }
+        VelocityTransformState state = VelocityRenderContext.currentCache.getOrCreateQuadState(quad);
+        VelocityCalc.computeTransformDelta(state, pose.pose());
+        access.irisExt$attachTransformDelta(state.deltaRaw);
+    }
+
+    @Inject(method = "putBakedQuadWithGlint", at = @At("RETURN"))
+    default void irisExt$detachBlockQuad(PoseStack.Pose pose, BakedQuad quad, QuadInstance instance, PoseStack.Pose sheetedDecalPose, CallbackInfo ci) {
+        irisExt$detach();
+    }
+    #else
     @Inject(method = "putBlockBakedQuad", at = @At("HEAD"))
     default void irisExt$attachBlockQuad(float x, float y, float z, BakedQuad quad, QuadInstance instance, CallbackInfo ci) {
         VelocityBufferBuilderAccess access = irisExt$velocityAccess();
@@ -67,6 +84,7 @@ public interface VertexConsumerBakedQuadMixin {
     default void irisExt$detachBlockQuad(float x, float y, float z, BakedQuad quad, QuadInstance instance, CallbackInfo ci) {
         irisExt$detach();
     }
+    #endif
 
     @Unique
     default VelocityBufferBuilderAccess irisExt$velocityAccess() {

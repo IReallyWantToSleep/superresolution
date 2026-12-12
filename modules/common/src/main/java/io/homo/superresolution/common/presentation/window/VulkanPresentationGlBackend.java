@@ -136,10 +136,18 @@ public final class VulkanPresentationGlBackend extends GlBackend {
     }
 
     @Override
-    public GpuDevice createDevice(GpuDebugOptions debugOptions) throws BackendCreationException {
+    public GpuDevice createDevice(
+            #if MC_VER >= MC_26_4
+            String applicationName, int applicationVersion,
+            #endif
+            GpuDebugOptions debugOptions) throws BackendCreationException {
         creatingHelperWindow = true;
         try {
-            GpuDevice device = super.createDevice(debugOptions);
+            GpuDevice device = super.createDevice(
+                    #if MC_VER >= MC_26_4
+                    applicationName, applicationVersion,
+                    #endif
+                    debugOptions);
             if (renderWindow == NULL) {
                 throw new IllegalStateException("RenderPearl did not create an OpenGL helper window");
             }

@@ -42,10 +42,6 @@ import static org.lwjgl.vulkan.KHRSurface.*;
 import static org.lwjgl.vulkan.VK10.VK_IMAGE_LAYOUT_GENERAL;
 import static org.lwjgl.vulkan.VK10.VK_SUCCESS;
 
-/**
- * Keeps RenderPearl's frontend surface protocol while SR owns all swapchain work.
- * Minecraft's command encoder is submitted before SR consumes the captured frame.
- */
 public final class VulkanPresentationGpuSurface implements GpuSurfaceBackend {
     private final VulkanDevice device;
     private final VulkanSurface surface;
@@ -133,6 +129,13 @@ public final class VulkanPresentationGpuSurface implements GpuSurfaceBackend {
                 config.presentMode() == GpuSurface.PresentMode.FIFO || config.presentMode() == GpuSurface.PresentMode.FIFO_RELAXED);
         configuration = config;
     }
+
+    #if MC_VER >= MC_26_4
+    @Override
+    public boolean isDXGI() {
+        return false;
+    }
+    #endif
 
     @Override
     public boolean isSuboptimal() {
