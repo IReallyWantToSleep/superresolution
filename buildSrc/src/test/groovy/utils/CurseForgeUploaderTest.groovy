@@ -73,7 +73,8 @@ class CurseForgeUploaderTest {
                 StandardCharsets.UTF_8.name()
         )
 
-        CurseForgeUploader.UploadPlan plan = CurseForgeUploader.createUploadPlan(
+        ReleasePlan plan = ReleasePlan.create(
+                ReleaseMod.SR,
                 jarsDir,
                 configsDir,
                 changelogsDir
@@ -89,15 +90,16 @@ class CurseForgeUploaderTest {
         assertEquals(["1.21", "1.21.1"], byMinecraftVersion["1.21..1.21.1"].gameVersions)
         assertEquals(["26.1", "26.1.1", "26.1.2"], byMinecraftVersion["26.1"].gameVersions)
         assertEquals(["26.2"], byMinecraftVersion["26.2"].gameVersions)
-        assertTrue(plan.artifacts.every { it.releaseType == "beta" })
 
         plan.artifacts.each { artifact ->
-            assertEquals("markdown", artifact.metadata["changelogType"])
-            assertFalse(artifact.metadata.containsKey("relations"))
+            def metadata = CurseForgeUploader.createMetadata(plan, artifact)
+            assertEquals("beta", metadata["releaseType"])
+            assertEquals("markdown", metadata["changelogType"])
+            assertFalse(metadata.containsKey("relations"))
             assertTrue(
-                    artifact.metadata["gameVersionNames"].contains(artifact.loaderName)
+                    metadata["gameVersionNames"].contains(artifact.loaderName)
             )
-            assertTrue(artifact.metadata["gameVersionNames"].contains("Client"))
+            assertTrue(metadata["gameVersionNames"].contains("Client"))
         }
     }
 
@@ -137,12 +139,12 @@ class CurseForgeUploaderTest {
         ).bytes = [1] as byte[]
 
         assertThrows(IllegalArgumentException) {
-            CurseForgeUploader.createUploadPlan(jarsDir, configsDir, changelogsDir)
+            ReleasePlan.create(ReleaseMod.SR, jarsDir, configsDir, changelogsDir)
         }
 
         new File(changelogsDir, "1.0.0.md").text = "# 1.0.1\n\nWrong"
         IllegalArgumentException error = assertThrows(IllegalArgumentException) {
-            CurseForgeUploader.createUploadPlan(jarsDir, configsDir, changelogsDir)
+            ReleasePlan.create(ReleaseMod.SR, jarsDir, configsDir, changelogsDir)
         }
         assertTrue(error.message.contains("期望 1.0.0"))
     }
@@ -168,7 +170,7 @@ class CurseForgeUploaderTest {
         ).bytes = [2] as byte[]
 
         IllegalArgumentException mixedError = assertThrows(IllegalArgumentException) {
-            CurseForgeUploader.createUploadPlan(jarsDir, configsDir, changelogsDir)
+            ReleasePlan.create(ReleaseMod.SR, jarsDir, configsDir, changelogsDir)
         }
         assertTrue(mixedError.message.contains("多个模组版本"))
 
@@ -177,7 +179,7 @@ class CurseForgeUploaderTest {
                 "super_resolution-fabric-99.1-1.0.0+opengl.jar"
         ).bytes = [3] as byte[]
         IllegalArgumentException configError = assertThrows(IllegalArgumentException) {
-            CurseForgeUploader.createUploadPlan(jarsDir, configsDir, changelogsDir)
+            ReleasePlan.create(ReleaseMod.SR, jarsDir, configsDir, changelogsDir)
         }
         assertTrue(configError.message.contains("找不到"))
     }
@@ -206,22 +208,11 @@ class CurseForgeUploaderTest {
         try {
             File jar = Files.createTempFile("curseforge-upload", ".jar").toFile()
             jar.bytes = "jar-payload".getBytes(StandardCharsets.UTF_8)
-            CurseForgeUploader.ArtifactInfo artifact = new CurseForgeUploader.ArtifactInfo(
-                    file: jar,
-                    metadata: [
-                            changelog       : "# 1.0.0",
-                            changelogType   : "markdown",
-                            gameVersionNames: ["26.2", "Fabric", "Client"],
-                            releaseType     : "release"
-                    ]
-            )
-
-            long id = CurseForgeUploader.uploadFile(
-                    artifact,
-                    "test-token",
-                    "http://127.0.0.1:${server.address.port}",
-                    "1461023"
-            )
+            def plan = new ReleasePlan(mod: ReleaseMod.SR, changelog: "# 1.0.0")
+            def artifact = new ReleasePlan.ArtifactInfo(file: jar, modVersion: '1.0.0', labels: [],
+                    gameVersions: ['26.2'], loaderName: 'Fabric')
+            String endpoint = "http://127.0.0.1:${server.address.port}"
+            long id = CurseForgeUploader.uploadFile(plan, artifact, "test-token", endpoint)
 
             assertEquals(987654L, id)
             assertEquals("/api/projects/1461023/upload-file", receivedPath)
@@ -234,6 +225,13 @@ class CurseForgeUploaderTest {
             assertTrue(bodyText.contains('name="file"'))
             assertTrue(bodyText.contains("jar-payload"))
             assertFalse(bodyText.contains('"relations"'))
+
+            plan.mod = ReleaseMod.WISTERIA
+            CurseForgeUploader.uploadFile(plan, artifact, "test-token", endpoint)
+            assertEquals("/api/projects/1661853/upload-file", receivedPath)
+            String wisteriaBody = new String(receivedBody, StandardCharsets.ISO_8859_1)
+            assertTrue(wisteriaBody.contains('"type":"requiredDependency"'))
+            assertTrue(wisteriaBody.contains('"projectID":"1461023"'))
         } finally {
             server.stop(0)
         }
@@ -241,19 +239,8 @@ class CurseForgeUploaderTest {
 
     @Test
     void rejectsMissingTokenBeforeNetworkRequest() {
-        File jar = Files.createTempFile("curseforge-token", ".jar").toFile()
-        CurseForgeUploader.ArtifactInfo artifact = new CurseForgeUploader.ArtifactInfo(
-                file: jar,
-                metadata: [:]
-        )
-
         IllegalArgumentException error = assertThrows(IllegalArgumentException) {
-            CurseForgeUploader.uploadFile(
-                    artifact,
-                    " ",
-                    "http://127.0.0.1:1",
-                    "1461023"
-            )
+            CurseForgeUploader.uploadFile(new ReleasePlan(), new ReleasePlan.ArtifactInfo(), " ", "http://127.0.0.1:1")
         }
         assertTrue(error.message.contains("CURSEFORGE_API_TOKEN"))
     }

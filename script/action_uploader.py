@@ -1,4 +1,5 @@
 import re
+from functools import lru_cache
 import subprocess
 import requests
 import boto3
@@ -26,6 +27,7 @@ def get_git_commit_hash(short: bool = False) -> str:
     return result.stdout.strip()
 
 
+@lru_cache(maxsize=1)
 def fetch_mc_all_versions() -> list:
     response = requests.get(
         "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
@@ -56,15 +58,13 @@ class ModFile:
     path: Path
 
 
-MC_ALL_VERSIONS = fetch_mc_all_versions()
-
-
 def parse_mc_version_range(rangestr: str) -> list:
     begin = rangestr.split("..")[0]
     end = rangestr.split("..")[1]
-    begin_index = MC_ALL_VERSIONS.index(begin)
-    end_index = MC_ALL_VERSIONS.index(end)
-    return MC_ALL_VERSIONS[end_index : begin_index + 1]
+    releases = fetch_mc_all_versions()
+    begin_index = releases.index(begin)
+    end_index = releases.index(end)
+    return releases[end_index : begin_index + 1]
 
 
 def parse_jar_name(name: str) -> ModFileInfo:
@@ -108,14 +108,16 @@ def parse_jar_name(name: str) -> ModFileInfo:
 
 
 def scan_dir_mod_files(target: Path) -> list:
-    files = os.listdir(target)
     modfiles = []
-    for file in files:
+    for path in target.glob("super_resolution-*.jar"):
+        if not path.is_file():
+            continue
         try:
-            modfile = ModFile(parse_jar_name(file), target / file)
-            modfiles.append(modfile)
-        except:
-            pass
+            info = parse_jar_name(path.name)
+        except (ValueError, IndexError):
+            continue
+        if info.mod_name == "super_resolution":
+            modfiles.append(ModFile(info, path))
     return modfiles
 
 
@@ -202,8 +204,7 @@ def cleanup_versions(endpoint: str, token: str, keep_latest: int = 5):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Upload Minecraft mods to R2")
-    parser = argparse.ArgumentParser(description="Upload Minecraft mods to R2")
+    parser = argparse.ArgumentParser(description="Upload SR mods to R2")
     parser.add_argument("--repo_dir", required=True, help="Git repository directory")
     parser.add_argument(
         "--target_dir", required=True, help="Directory containing mod jar files"

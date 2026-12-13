@@ -125,6 +125,7 @@ runs/
 
 build.properties
 build_jars
+build_jars_wisteria
 
 /modules/fabric/bin
 /modules/forge/bin

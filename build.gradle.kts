@@ -20,6 +20,8 @@ import groovy.json.JsonSlurper
 import net.neoforged.nfrtgradle.CreateMinecraftArtifacts
 import utils.CurseForgeUploader
 import utils.ModrinthUploader
+import utils.ReleaseMod
+import utils.ReleasePlan
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
@@ -34,8 +36,14 @@ plugins {
     id("multiversion-neoform")
 }
 
+// Loader plugins can write their final JAR directly to build/libs (e.g. Forge reobfJar).
+// Isolate the whole nested build from the archives in use by a development client.
+val nestedOutput = "build/multiversion"
 allprojects {
     group = rootProject.group
+    if (providers.gradleProperty("sr.nestedBuild").orNull == "true" && this != rootProject && name != "native") {
+        layout.buildDirectory.set(layout.projectDirectory.dir(nestedOutput))
+    }
 
     val gradleExtra = gradle.extensions.extraProperties
     val isDev = (gradleExtra.properties["isDev"] as? Boolean) == true
@@ -51,6 +59,23 @@ allprojects {
     }
 
     repositories {
+        // Loom publishes remapped mods to a local Maven repository. Never probe remote
+        // repositories for these synthetic coordinates, including in Wisteria builds.
+        withType<MavenArtifactRepository>().configureEach {
+            if (url.scheme == "https" || url.scheme == "http") {
+                val host = url.host
+                content {
+                    excludeGroupByRegex("remapped[.].*")
+                    when (host) {
+                        "maven.parchmentmc.org" -> includeGroup("org.parchmentmc.data")
+                        "libraries.minecraft.net" -> {
+                            excludeGroupByRegex("net[.]fabricmc([.].*)?")
+                            excludeGroup("commons-io")
+                        }
+                    }
+                }
+            }
+        }
         mavenCentral()
         maven(url = "https://maven.neoforged.net/releases")
         maven(url = "https://maven.architectury.dev/")
@@ -123,7 +148,18 @@ allprojects {
 }
 
 val srConfigsDir = file("$rootDir/configs")
-val srOutputDir = file("$rootDir/build_jars")
+val selectedMods = ReleaseMod.select(providers.gradleProperty("sr.mods").getOrElse("sr"))
+val buildsSr = ReleaseMod.SR in selectedMods
+val buildsWisteria = ReleaseMod.WISTERIA in selectedMods
+if (buildsWisteria && findProject(":wisteria-common") == null) {
+    throw GradleException("Initialize Wisteria with `git submodule update --init -- modules/wisteria`.")
+}
+val nativeBuildTaskPath = ":native:buildNative"
+val cleanBuildJars = tasks.register<Delete>("cleanBuildJars") {
+    group = "build"
+    description = "Clear the selected mods' output directories"
+    delete(selectedMods.map { file(it.outputDir) })
+}
 
 fun loadVersionConfig(configFile: File): Map<*, *> {
     return JsonSlurper().parse(configFile) as Map<*, *>
@@ -140,8 +176,6 @@ fun normalizePlatforms(config: Map<*, *>): List<String> {
 }
 
 val collectTaskByVersion = linkedMapOf<String, String>()
-val orderedNestedBuildTasks = mutableListOf<String>()
-val orderedCollectTasks = mutableListOf<String>()
 
 if (srConfigsDir.exists()) {
     val configFiles =
@@ -156,19 +190,25 @@ if (srConfigsDir.exists()) {
         }
 
         val platforms = normalizePlatforms(config)
+        val artifactMc = requireNotNull((config["common"] as Map<*, *>)["mod_artifact_minecraft_ver"])
         val suffix = normalizeTaskSuffix(versionName)
+        val previousCollections = collectTaskByVersion.values.toList()
+        val modules = listOf("common") + platforms
         val cleanVersionArchivesTaskName = "cleanVersionArchives_$suffix"
         val cleanVersionArchivesTask = tasks.register<Delete>(cleanVersionArchivesTaskName) {
             group = "build"
-            description = "Clean SR compiler and archive outputs for Minecraft $versionName"
-            // NeoForm artifacts are shared with the outer build and must stay locked in
-            // place while the nested build configures ModDevGradle.
-            val outputDirs = (listOf("common") + platforms).flatMap { module ->
+            description = "Clean compiler and archive outputs for Minecraft $versionName"
+            mustRunAfter(cleanBuildJars, nativeBuildTaskPath)
+            mustRunAfter(previousCollections)
+            // Preserve cached NeoForm artifacts between versions.
+            // Wisteria compiles against SR outputs, even when no SR JAR is requested.
+            val outputDirs = modules.flatMap { module ->
                 val dirs = listOf("classes", "resources", "libs", "test-results", "reports")
                 val loaderDirs = if (module == "common") emptyList() else listOf(
                     "generated/jarJar", "mixin", "sourcesSets", "devlibs", "processIncludeJars",
                 )
-                (dirs + loaderDirs).map { File(rootDir, "modules/$module/build/$it") }
+                val roots = if (buildsWisteria) listOf("modules", "modules/wisteria") else listOf("modules")
+                roots.flatMap { root -> (dirs + loaderDirs).map { File(rootDir, "$root/$module/$nestedOutput/$it") } }
             }
             delete(outputDirs)
         }
@@ -181,8 +221,11 @@ if (srConfigsDir.exists()) {
             buildName = "superresolution_$suffix"
             dir = rootDir
             dependsOn(cleanVersionArchivesTask)
-            val buildTasks = (listOf("common") + platforms).map { ":$it:build" }
-            setTasks(buildTasks)
+            setTasks(buildList {
+                if (buildsSr) addAll(modules.map { ":$it:build" })
+                if (buildsWisteria) addAll(modules.map { ":wisteria-$it:build" })
+            })
+            startParameter.projectProperties["sr.nestedBuild"] = "true"
             startParameter.projectProperties["minecraft_version_config"] = versionName
             startParameter.projectProperties["is_vulkan"] = versionName.endsWith(".vk").toString()
             startParameter.excludedTaskNames.add(":native:build")
@@ -195,56 +238,29 @@ if (srConfigsDir.exists()) {
             description = "Collect build artifacts for version $versionName"
             dependsOn(nestedBuildTaskName)
             doLast {
-                srOutputDir.mkdirs()
-                platforms.forEach { platform ->
-                    val libsDir = file("$rootDir/modules/$platform/build/libs")
-                    if (!libsDir.exists()) {
-                        println("Warning: build directory does not exist - $libsDir")
-                        return@forEach
+                selectedMods.forEach { mod ->
+                    val base = if (mod == ReleaseMod.SR) "modules" else "modules/wisteria"
+                    val jars = platforms.map { platform ->
+                        val libsDir = file("$base/$platform/$nestedOutput/libs")
+                        val prefix = "${mod.modId}-$platform-$artifactMc-"
+                        val candidates = fileTree(libsDir) {
+                            include("$prefix*.jar")
+                            exclude("*-dev-shadow.jar", "*-dev.jar", "*-sources.jar", "*-javadoc.jar")
+                        }.files
+                        candidates.singleOrNull() ?: throw GradleException(
+                            "Expected one $prefix*.jar in $libsDir, found $candidates"
+                        )
                     }
                     copy {
-                        from(libsDir)
-                        include("*.jar")
-                        exclude("*dev-shadow.jar", "*sources.jar", "*javadoc.jar")
-                        into(srOutputDir)
+                        from(jars)
+                        into(file(mod.outputDir))
                     }
                 }
             }
         }
 
         collectTaskByVersion[versionName] = collectTaskName
-        orderedNestedBuildTasks += nestedBuildTaskName
-        orderedCollectTasks += collectTaskName
     }
-}
-
-for (i in 1 until orderedNestedBuildTasks.size) {
-    val currentTask = orderedNestedBuildTasks[i]
-    val previousTask = orderedNestedBuildTasks[i - 1]
-    tasks.named(currentTask) {
-        mustRunAfter(previousTask)
-    }
-}
-
-for (i in 1 until orderedCollectTasks.size) {
-    val currentTask = orderedCollectTasks[i]
-    val previousTask = orderedCollectTasks[i - 1]
-    tasks.named(currentTask) {
-        mustRunAfter(previousTask)
-    }
-}
-
-val nativeBuildTaskPath = ":native:buildNative"
-orderedNestedBuildTasks.forEach { taskName ->
-    tasks.named(taskName) {
-        mustRunAfter(nativeBuildTaskPath)
-    }
-}
-
-tasks.register<Delete>("cleanBuildJars") {
-    group = "build"
-    description = "Clear the build_jars output directory"
-    delete(srOutputDir)
 }
 
 tasks.register<GradleBuild>("publishApiToShnexus") {
@@ -273,7 +289,7 @@ tasks.register<GradleBuild>("publishApiToShnexus") {
 tasks.register("buildOneVersion") {
     group = "build"
     description = "Build a specified version and collect artifacts; use -Psr.version=<configName>"
-    dependsOn("cleanBuildJars")
+    dependsOn(cleanBuildJars)
 
     val requestedVersion = project.findProperty("sr.version")?.toString()
     if (!requestedVersion.isNullOrBlank() && collectTaskByVersion.containsKey(requestedVersion)) {
@@ -293,12 +309,11 @@ tasks.register("buildOneVersion") {
 
 tasks.register("buildAllVersions") {
     group = "build"
-    description = "Build every version in configs/*.json and collect artifacts in build_jars"
-    dependsOn("cleanBuildJars")
+    description = "Build all enabled versions for -Psr.mods=sr|wisteria|both"
+    dependsOn(cleanBuildJars)
     dependsOn(collectTaskByVersion.values)
 
     doFirst {
-        gradle.startParameter.isContinueOnFailure = true
         if (!srConfigsDir.exists()) {
             throw GradleException("The configs directory does not exist: $srConfigsDir")
         }
@@ -308,14 +323,14 @@ tasks.register("buildAllVersions") {
     }
 
     doLast {
-        println("\nBuild complete. Output directory: $srOutputDir")
+        println("Build complete. Outputs: ${selectedMods.map { it.outputDir }}")
     }
 }
 
 tasks.register("buildAll") {
     group = "build"
-    description = "Build native code, then run buildAllVersions"
-    dependsOn(nativeBuildTaskPath)
+    description = "Run buildAllVersions, building native code first if SR is selected"
+    if (buildsSr) dependsOn(nativeBuildTaskPath)
     dependsOn("buildAllVersions")
 }
 
@@ -323,51 +338,53 @@ tasks.named("buildAllVersions") {
     mustRunAfter(nativeBuildTaskPath)
 }
 
-tasks.register("uploadToModrinth") {
-    doLast {
-        val (currentVersion, latestChangelog) = findLatestChangelog()
-        val autoConfirm = project.findProperty("modrinth.autoConfirm")?.toString()?.toBoolean() ?: false
-
-        println("\n=== Latest release notes ($currentVersion) ===\n")
-        println(latestChangelog)
-        println("\n========================")
-
-        if (!autoConfirm) {
-            var confirm = getConsoleInput("Use these release notes? (Y/N): ").trim().lowercase()
-            if (!confirm.startsWith("y")) {
-                println("Upload cancelled")
+fun registerModUpload(platform: String, tokenName: String) {
+    val key = platform.lowercase()
+    val isModrinth = platform == "Modrinth"
+    tasks.register("uploadTo$platform") {
+        group = "publishing"
+        description = "Validate and upload -Psr.mods=sr|wisteria|both to $platform"
+        doLast {
+            val dryRun = providers.gradleProperty("$key.dryRun").orNull.toBoolean()
+            val autoConfirm = providers.gradleProperty("$key.autoConfirm").orNull.toBoolean()
+            val plans = selectedMods.map { mod ->
+                val jarsDir = providers.gradleProperty("$key.jarsDir").orNull ?: mod.outputDir
+                val plan = ReleasePlan.create(mod, file(jarsDir), srConfigsDir, file(mod.changelogsDir))
+                val projectId = if (isModrinth) mod.modrinthId else mod.curseForgeId
+                println("$platform / ${mod.displayName} ($projectId) / ${plan.modVersion} / ${plan.changelogFile}")
+                plan.artifacts.forEach { artifact ->
+                    val metadata = if (isModrinth) {
+                        val request = ModrinthUploader.createRequest(plan, artifact)
+                        "${request.versionNumber} / ${request.versionType}"
+                    } else {
+                        CurseForgeUploader.createMetadata(plan, artifact)["releaseType"]
+                    }
+                    println("  ${artifact.file.name} | ${artifact.gameVersions} | $metadata")
+                }
+                plan
+            }
+            if (dryRun) {
+                println("dryRun=true; preflight completed without connecting to $platform.")
                 return@doLast
             }
-
-            confirm = getConsoleInput("Continue? (Y/N): ").trim().lowercase()
-            if (!confirm.startsWith("y")) {
-                println("Upload cancelled")
-                return@doLast
+            val token = System.getenv(tokenName)
+            if (token.isNullOrBlank()) throw GradleException("Missing $tokenName environment variable")
+            if (!autoConfirm) {
+                plans.forEach { println(it.changelog) }
+                if (!getConsoleInput("Upload the listed files to $platform? (Y/N): ").trim().startsWith("y", true)) {
+                    println("Upload cancelled")
+                    return@doLast
+                }
             }
-        }
-
-        ModrinthUploader.init()
-        val jarsDir = file("$projectDir/build_jars")
-        println("Files to upload:")
-        jarsDir.listFiles()?.forEach { file ->
-            if (file.name.startsWith("super") && file.name.endsWith(".jar")) {
-                println(file.absolutePath)
-            }
-        }
-
-        jarsDir.listFiles()?.forEach { file ->
-            if (file.name.startsWith("super") && file.name.endsWith(".jar")) {
-                var notSucceed = true
-                while (notSucceed) {
-                    try {
-                        ModrinthUploader.uploadFile(file, latestChangelog)
-                        notSucceed = false
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                        val retry = getConsoleInput("Upload failed. Retry? (Y/N): ").trim().lowercase()
-                        if (!retry.startsWith("y")) {
-                            notSucceed = false
-                        }
+            val modrinth = if (isModrinth) ModrinthUploader(token) else null
+            plans.forEach { plan ->
+                plan.artifacts.forEach { artifact ->
+                    println("Uploading ${artifact.file.name} to $platform")
+                    if (modrinth != null) {
+                        modrinth.uploadFile(plan, artifact)
+                    } else {
+                        val fileId = CurseForgeUploader.uploadFile(plan, artifact, token)
+                        println("CurseForge file ID: $fileId")
                     }
                 }
             }
@@ -375,131 +392,8 @@ tasks.register("uploadToModrinth") {
     }
 }
 
-tasks.register("uploadToCurseForge") {
-    group = "publishing"
-    description = "Validate and upload mod artifacts in build_jars to CurseForge"
-
-    doLast {
-        val dryRun = project.findProperty("curseforge.dryRun")?.toString()?.toBoolean() ?: false
-        val autoConfirm = project.findProperty("curseforge.autoConfirm")?.toString()?.toBoolean() ?: false
-        val jarsDir = project.findProperty("curseforge.jarsDir")?.toString()?.let(::file) ?: file("$rootDir/build_jars")
-
-        val uploadPlan = CurseForgeUploader.createUploadPlan(
-            jarsDir, file("$rootDir/configs"), file("$rootDir/changelogs")
-        )
-
-        println("\n=== CurseForge upload plan ===")
-        println("Project ID: ${CurseForgeUploader.defaultProjectId()}")
-        println("Mod version: ${uploadPlan.modVersion}")
-        println("Release notes: ${uploadPlan.changelogFile.absolutePath}")
-        println("File count: ${uploadPlan.artifacts.size}")
-        uploadPlan.artifacts.forEachIndexed { index, artifact ->
-            println(
-                "${index + 1}. ${artifact.file.name} | " + "${artifact.loaderName} | " + "${
-                    artifact.gameVersions.joinToString(
-                        ", "
-                    )
-                } | " + "Client | " + artifact.releaseType
-            )
-        }
-        println("==========================\n")
-
-        if (dryRun) {
-            println("dryRun=true; preflight completed without connecting to CurseForge.")
-            return@doLast
-        }
-
-        val apiToken = System.getenv("CURSEFORGE_API_TOKEN")
-        if (apiToken.isNullOrBlank()) {
-            throw GradleException("Missing CURSEFORGE_API_TOKEN environment variable")
-        }
-
-        if (!autoConfirm) {
-            val confirm = getConsoleInput("Upload the listed files to CurseForge? (Y/N): ").trim().lowercase()
-            if (!confirm.startsWith("y")) {
-                println("Upload cancelled")
-                return@doLast
-            }
-        }
-
-        uploadPlan.artifacts.forEachIndexed { index, artifact ->
-            println("[${index + 1}/${uploadPlan.artifacts.size}] Uploading ${artifact.file.name}")
-            val fileId = CurseForgeUploader.uploadFile(artifact, apiToken)
-            println("Upload successful. CurseForge file ID: $fileId")
-        }
-        println("All ${uploadPlan.artifacts.size} files uploaded.")
-    }
-}
-
-val preReleasePriority = listOf("alpha", "beta", "pre")
-
-fun compareSemver(a: String, b: String): Int {
-    fun parseCore(v: String): Triple<Int, Int, Int> {
-        val parts = v.substringBefore('-').split('.').map { it.toInt() }
-        return Triple(parts[0], parts[1], parts[2])
-    }
-
-    fun parsePreRelease(v: String): List<String> {
-        val idx = v.indexOf('-')
-        if (idx == -1) return emptyList()
-        return v.substring(idx + 1).split('.')
-    }
-
-    fun compareIdentifier(x: String, y: String): Int {
-        val xIsNum = x.all { it.isDigit() }
-        val yIsNum = y.all { it.isDigit() }
-        if (xIsNum && yIsNum) return x.toInt().compareTo(y.toInt())
-        val xIdx = preReleasePriority.indexOf(x)
-        val yIdx = preReleasePriority.indexOf(y)
-        return when {
-            xIdx >= 0 && yIdx >= 0 -> xIdx - yIdx
-            xIdx >= 0 -> -1
-            yIdx >= 0 -> 1
-            else -> x.compareTo(y)
-        }
-    }
-
-    val (aMajor, aMinor, aPatch) = parseCore(a)
-    val (bMajor, bMinor, bPatch) = parseCore(b)
-    if (aMajor != bMajor) return aMajor - bMajor
-    if (aMinor != bMinor) return aMinor - bMinor
-    if (aPatch != bPatch) return aPatch - bPatch
-
-    val aPre = parsePreRelease(a)
-    val bPre = parsePreRelease(b)
-    if (aPre.isEmpty() && bPre.isNotEmpty()) return 1
-    if (aPre.isNotEmpty() && bPre.isEmpty()) return -1
-    if (aPre.isEmpty() && bPre.isEmpty()) return 0
-
-    val minLen = minOf(aPre.size, bPre.size)
-    for (i in 0 until minLen) {
-        val cmp = compareIdentifier(aPre[i], bPre[i])
-        if (cmp != 0) return cmp
-    }
-    return aPre.size - bPre.size
-}
-
-fun findLatestChangelog(): Pair<String?, String> {
-    val changelogsDir = rootProject.file("changelogs")
-    if (!changelogsDir.exists() || !changelogsDir.isDirectory) {
-        throw GradleException("The changelogs/ directory does not exist")
-    }
-
-    val pattern = Regex("^(\\d+\\.\\d+\\.\\d+(-[a-zA-Z]+(\\.[\\d]+)?)*)\\.md$")
-
-    val versions = changelogsDir.listFiles()?.mapNotNull { file ->
-            val match = pattern.matchEntire(file.name)
-            if (match != null) match.groupValues[1] to file else null
-        }?.sortedWith { (v1, _), (v2, _) -> -compareSemver(v1, v2) }
-        ?: throw GradleException("No valid changelog file found in changelogs/")
-
-    if (versions.isEmpty()) {
-        throw GradleException("No valid changelog file found in changelogs/")
-    }
-
-    val (latestVersion, latestFile) = versions.first()
-    return latestVersion to latestFile.readText().trimEnd()
-}
+registerModUpload("Modrinth", "MODRINTH_TOKEN")
+registerModUpload("CurseForge", "CURSEFORGE_API_TOKEN")
 
 fun getConsoleInput(prompt: String): String {
     try {

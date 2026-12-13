@@ -7,6 +7,12 @@ on:
         description: "Commit SHA to build (leave empty to use the selected branch HEAD)"
         required: false
         type: string
+      upload_mod:
+        description: "Select mods to build and upload"
+        required: true
+        type: choice
+        default: sr
+        options: [sr, wisteria, both]
       upload_modrinth:
         description: "Upload the Modrinth build"
         required: false
@@ -23,7 +29,7 @@ permissions:
 
 jobs:
   build-native-linux:
-    if: ${{ !contains(github.event.head_commit.message, 'SKIP') }}
+    if: inputs.upload_mod != 'wisteria'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -87,7 +93,7 @@ jobs:
           if-no-files-found: error
 
   build-native-windows:
-    if: ${{ !contains(github.event.head_commit.message, 'SKIP') }}
+    if: inputs.upload_mod != 'wisteria'
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -142,6 +148,11 @@ jobs:
 
   build-and-upload:
     needs: [build-native-linux, build-native-windows]
+    if: >-
+      ${{ !cancelled() && (inputs.upload_mod == 'wisteria' ||
+      (needs.build-native-linux.result == 'success' && needs.build-native-windows.result == 'success')) }}
+    env:
+      UPLOAD_MOD: ${{ inputs.upload_mod }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -159,12 +170,14 @@ jobs:
           submodules: recursive
 
       - name: Download Linux native libraries
+        if: inputs.upload_mod != 'wisteria'
         uses: actions/download-artifact@v4
         with:
           name: native-libs-linux
           path: modules/common/src/main/resources/lib
 
       - name: Download Windows native libraries
+        if: inputs.upload_mod != 'wisteria'
         uses: actions/download-artifact@v4
         with:
           name: native-libs-windows
@@ -191,23 +204,32 @@ jobs:
         run: python3 .github/scripts/update_gradle_properties.py
 
       - name: Build all versions
-        run: ./gradlew buildAllVersions
+        run: ./gradlew buildAllVersions "-Psr.mods=$UPLOAD_MOD"
 
-      - name: Upload build artifacts
+      - name: Upload SR build artifacts
+        if: inputs.upload_mod != 'wisteria'
         uses: actions/upload-artifact@v4
         with:
           name: build-jars-${{ matrix.upload_target }}
           path: build_jars
           if-no-files-found: error
 
+      - name: Upload Wisteria build artifacts
+        if: inputs.upload_mod != 'sr'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wisteria-jars-${{ matrix.upload_target }}
+          path: build_jars_wisteria
+          if-no-files-found: error
+
       - name: Upload to Modrinth
         if: matrix.upload_target == 'modrinth' && inputs.upload_modrinth
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-        run: ./gradlew uploadToModrinth -Pmodrinth.autoConfirm=true
+        run: ./gradlew uploadToModrinth "-Psr.mods=$UPLOAD_MOD" -Pmodrinth.autoConfirm=true
 
       - name: Upload to CurseForge
         if: matrix.upload_target == 'curseforge' && inputs.upload_curseforge
         env:
           CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
-        run: ./gradlew uploadToCurseForge -Pcurseforge.autoConfirm=true
+        run: ./gradlew uploadToCurseForge "-Psr.mods=$UPLOAD_MOD" -Pcurseforge.autoConfirm=true

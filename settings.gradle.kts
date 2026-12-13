@@ -60,7 +60,6 @@ val versionConfigSrc = JsonSlurper().parse(
     File(rootDir, "configs/${minecraftVersionConfig}.json")
 ) as Map<*, *>
 gradle.extensions.extraProperties["versionConfigSrc"] = versionConfigSrc
-val isUnobfuscated = versionConfigSrc["unobfuscated"] as? Boolean ?: false
 
 val commonConfig = versionConfigSrc["common"] as? Map<*, *>
     ?: throw GradleException("Version configuration is missing the common node")
@@ -97,26 +96,6 @@ if (!nativeOnlyMode) {
         println("Enabled loader: $loader")
         include(loader)
         project(":$loader").projectDir = file("modules/$loader")
-        if (loader == "fabric") {
-            val fabricBuildFile = File(rootDir, "modules/fabric/build.gradle.kts")
-            val targetPluginId = if (isUnobfuscated) {
-                "net.fabricmc.fabric-loom"
-            } else {
-                "net.fabricmc.fabric-loom-remap"
-            }
-
-            val originalScript = fabricBuildFile.readText()
-            val loomPluginPattern = Regex(
-                """(id\s*\(\s*")net\.fabricmc\.fabric-loom[^"]*("\s*\)(?:\s*version\s*"[^"]*")?)"""
-            )
-            val updatedScript = originalScript.replace(loomPluginPattern) { match ->
-                "${match.groupValues[1]}$targetPluginId${match.groupValues[2]}"
-            }
-
-            if (updatedScript != originalScript) {
-                fabricBuildFile.writeText(updatedScript)
-            }
-        }
     }
 
     val wisteriaDir = file("modules/wisteria")

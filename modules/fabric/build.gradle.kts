@@ -1,15 +1,20 @@
 import multiversion.VersionConfig
+import net.fabricmc.loom.api.LoomGradleExtensionAPI
+import utils.loomPlugin
 import org.gradle.language.jvm.tasks.ProcessResources
 import utils.MinecraftVersion
 import utils.registerNsightRunTasks
 
 plugins {
     id("multiloader-loader")
-    id("net.fabricmc.fabric-loom") version "1.20.1"
 }
 
 @Suppress("UNCHECKED_CAST")
 val versionConfig = rootProject.extra["versionConfig"] as VersionConfig
+// Do not rewrite this build script during version switches: that triggers IDE re-imports.
+apply(plugin = versionConfig.loomPlugin)
+val loom = extensions.getByType<LoomGradleExtensionAPI>()
+
 val isDevBuild = gradle.extensions.extraProperties["isDev"] as? Boolean ?: false
 val graphicsBackend = providers.gradleProperty("sr.graphicsBackend")
     .orElse(if (gradle.extensions.extraProperties["isVulkan"] == true) "vulkan" else "opengl").get().lowercase()
@@ -79,7 +84,9 @@ repositories {
 }
 
 dependencies {
-    minecraft("com.mojang:minecraft:${versionConfig.common.minecraftVersion}")
+    fun include(dependency: Dependency) = add("include", dependency)
+
+    add("minecraft", "com.mojang:minecraft:${versionConfig.common.minecraftVersion}")
     if (MinecraftVersion.of(versionConfig.common.minecraftVersion) < MinecraftVersion.of("26.1")) {
         mappingsCompat(
             loom.layered {
@@ -209,7 +216,7 @@ dependencies {
     }
 }
 
-loom {
+loom.apply {
     mixin {
         if(MinecraftVersion.of(versionConfig.common.minecraftVersion) < MinecraftVersion.of("26.1")) {
             useLegacyMixinAp = true
