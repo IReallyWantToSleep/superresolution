@@ -51,20 +51,41 @@ val streamlineLibraryNames = listOf(
     "NvLowLatencyVk.dll", "nvngx_dlssg.dll", "sl.common.dll", "sl.dlss_g.dll",
     "sl.interposer.dll", "sl.pcl.dll", "sl.reflex.dll",
 )
-val streamlineLibraries = providers.gradleProperty("streamline_bin_dir").orElse("K:/sl/bin/x64").map { path ->
-    val dir = rootProject.file(path)
+val streamlineVersion = providers.gradleProperty("streamline_version").orElse("2.14.16")
+val streamlineUseDev = providers.gradleProperty("streamline_use_dev").orElse("false").map { it.toBooleanStrict() }
+val streamlineSdk = rootProject.layout.projectDirectory.dir("modules/wisteria/thirdparty/streamline_sdk")
+val downloadStreamlineSdk = tasks.register<Exec>("downloadStreamlineSdk") {
+    description = "Downloads the Streamline SDK from GitHub Releases."
+    val script = rootProject.layout.projectDirectory.file("modules/wisteria/script/download_streamline.py")
+    inputs.file(script)
+    inputs.property("version", streamlineVersion)
+    outputs.dir(streamlineSdk)
+    workingDir(rootProject.projectDir)
+    commandLine(
+        providers.gradleProperty("python_executable").orElse(
+            if (System.getProperty("os.name").startsWith("Windows")) "py" else "python3"
+        ).get(),
+        "-I", script.asFile.absolutePath,
+        "--version", streamlineVersion.get(),
+        "--output", streamlineSdk.asFile.absolutePath,
+    )
+}
+val streamlineLibraries = streamlineUseDev.map { useDev ->
+    val dir = streamlineSdk.dir(if (useDev) "bin/x64/development" else "bin/x64").asFile
     streamlineLibraryNames.map(dir::resolve)
 }
 val streamlineOutput = layout.buildDirectory.dir("generated/streamline")
 val syncStreamlineLibraries = tasks.register("syncStreamlineLibraries") {
     description = "Copies the Streamline runtime for Wisteria."
+    dependsOn(downloadStreamlineSdk)
+    inputs.property("useDev", streamlineUseDev)
     inputs.files(streamlineLibraries).withPathSensitivity(PathSensitivity.NAME_ONLY)
     outputs.dir(streamlineOutput)
     doLast {
         val sources = streamlineLibraries.get()
         val missing = sources.filterNot { it.isFile }
         if (missing.isNotEmpty()) {
-            throw GradleException("Set -Pstreamline_bin_dir to a complete Streamline SDK bin/x64 directory. Missing: ${missing.joinToString()}")
+            throw GradleException("The downloaded Streamline SDK is incomplete. Missing: ${missing.joinToString()}")
         }
         val dir = streamlineOutput.get().asFile
         dir.mkdirs()

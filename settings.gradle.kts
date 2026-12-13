@@ -126,7 +126,7 @@ if (!nativeOnlyMode) {
             include(name)
             project(":$name").apply {
                 projectDir = wisteriaDir.resolve(module)
-                // SR owns the embedded build. The gitlink can point to an upstream commit as-is.
+                // Wisteria 仅作为 SR 子项目构建，构建脚本由 SR 根工程统一管理。
                 val script = if (module == "common") "common" else "loader"
                 buildFileName = "../../../gradle/wisteria-$script.gradle.kts"
             }
