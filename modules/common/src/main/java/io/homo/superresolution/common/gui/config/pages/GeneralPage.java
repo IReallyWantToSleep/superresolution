@@ -350,7 +350,7 @@ public final class GeneralPage implements ConfigPage {
                         }
                     })
                     .setSaveConsumer((value) -> {
-                        float targetRatio = Float.parseFloat(String.format("%.2f", value.doubleValue()));
+                        float targetRatio = Float.parseFloat(String.format(Locale.ROOT, "%.2f", value.doubleValue()));
                         SuperResolutionConfig.setUpscaleRatio(targetRatio);
                         if (qualityPresetEntryRef[0] != null && !syncingQualityPreset[0]) {
                             QualityPresetOption targetPreset = context.resolveQualityPresetOption(
