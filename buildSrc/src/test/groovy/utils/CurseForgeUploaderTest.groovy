@@ -2,6 +2,7 @@ package utils
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import groovy.json.JsonSlurper
 import org.junit.Test
 
 import java.nio.charset.StandardCharsets
@@ -229,11 +230,68 @@ class CurseForgeUploaderTest {
             plan.mod = ReleaseMod.WISTERIA
             CurseForgeUploader.uploadFile(plan, artifact, "test-token", endpoint)
             assertEquals("/api/projects/1661853/upload-file", receivedPath)
-            String wisteriaBody = new String(receivedBody, StandardCharsets.ISO_8859_1)
-            assertTrue(wisteriaBody.contains('"type":"requiredDependency"'))
-            assertTrue(wisteriaBody.contains('"projectID":"1461023"'))
+            String wisteriaBody = new String(receivedBody, StandardCharsets.UTF_8)
+            String metadataJson = wisteriaBody.split('\\r\\n\\r\\n', 2)[1].split('\\r\\n--', 2)[0]
+            def dependency = new JsonSlurper().parseText(metadataJson).relations.projects.first()
+            assertEquals('requiredDependency', dependency.type)
+            assertTrue(dependency.projectID instanceof Integer)
+            assertEquals(1461023, dependency.projectID)
         } finally {
             server.stop(0)
+        }
+    }
+
+    @Test
+    void reportsCurseForgeBadRequestWithErrorCodeAndMessage() {
+        def message = uploadFailure(400, '{"errorCode":1009,"errorMessage":"Invalid game version"}')
+        assertTrue(message.contains('HTTP 400'))
+        assertTrue(message.contains('Ray ID: a69359236d0efb2d-LAX'))
+        assertTrue(message.contains('errorCode=1009'))
+        assertTrue(message.contains('Invalid game version'))
+    }
+
+    @Test
+    void limitsAndRedactsApiErrors() {
+        def message = uploadFailure(400, '{"errors":{"metadata":["test-token invalid relation"]}}')
+        assertTrue(message.contains('invalid relation'))
+        assertFalse(message.contains('test-token'))
+        assertTrue(uploadFailure(400, 'Invalid filename', 'text/plain').contains('Invalid filename'))
+        assertTrue(uploadFailure(400, '').contains('响应正文为空'))
+        assertTrue(uploadFailure(400, '{"message":"' + 'x' * 2000 + '"}').size() < 750)
+        assertTrue(uploadFailure(400, 'x' * 20000, 'text/plain').contains('已停止读取'))
+    }
+
+    @Test
+    void suppressesLargeChallengePages() {
+        def html = '<html><script src="/cdn-cgi/challenge-platform/test"></script>' + 'payload' * 1000000
+        def message = uploadFailure(403, html, 'text/html')
+        assertTrue(message.contains('Cloudflare'))
+        assertFalse(message.contains('payload'))
+        assertTrue(message.size() < 400)
+    }
+
+    private static String uploadFailure(int status, String body, String contentType = 'application/json') {
+        def server = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
+        server.createContext('/') { HttpExchange exchange ->
+            exchange.requestBody.close()
+            byte[] data = body.getBytes(StandardCharsets.UTF_8)
+            exchange.responseHeaders.add('Content-Type', contentType)
+            exchange.responseHeaders.add('cf-ray', 'a69359236d0efb2d-LAX')
+            exchange.sendResponseHeaders(status, data.length)
+            exchange.responseBody.withCloseable { it.write(data) }
+        }
+        server.start()
+        File jar = Files.createTempFile('curseforge-error', '.jar').toFile()
+        try {
+            def plan = new ReleasePlan(mod: ReleaseMod.WISTERIA, changelog: '# 1.0.0')
+            def artifact = new ReleasePlan.ArtifactInfo(file: jar, modVersion: '1.0.0', labels: [],
+                    gameVersions: ['1.21', '1.21.1'], loaderName: 'Fabric')
+            return assertThrows(IOException) {
+                CurseForgeUploader.uploadFile(plan, artifact, 'test-token', "http://127.0.0.1:${server.address.port}")
+            }.message
+        } finally {
+            server.stop(0)
+            jar.delete()
         }
     }
 

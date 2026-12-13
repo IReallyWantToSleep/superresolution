@@ -45,7 +45,7 @@ class CurseForgeUploader {
         metadata["releaseType"] = determineReleaseType(artifact.modVersion, artifact.labels)
         if (plan.mod == ReleaseMod.WISTERIA) {
             metadata["relations"] = [projects: [[
-                    slug: "super-resolution", projectID: ReleaseMod.SR.curseForgeId, type: "requiredDependency"
+                    slug: "super-resolution", projectID: ReleaseMod.SR.curseForgeId.toInteger(), type: "requiredDependency"
             ]]]
         }
         return metadata
@@ -142,8 +142,7 @@ class CurseForgeUploader {
                 // JsonSlurper errors may contain the raw response. Report status only.
             }
             if (status < 200 || status >= 300) {
-                String detail = json instanceof Map && json.message instanceof String ? json.message : ""
-                detail = detail.replace(apiToken, "[redacted]").replaceAll(/[\p{Cntrl}]+/, " ").take(256)
+                String detail = errorDetail(json, text, apiToken)
                 String hint = status in [401, 403] ? " 请检查上传 Token 和项目文件上传权限。" : ""
                 throw new IOException("${context} ${detail}${hint}".trim())
             }
@@ -152,6 +151,28 @@ class CurseForgeUploader {
             }
             return ((Number) json.id).longValue()
         }
+    }
+
+    private static String errorDetail(Object json, String text, String apiToken) {
+        String detail
+        if (json instanceof Map) {
+            def code = json.errorCode ?: json.code
+            def message = [json.errorMessage, json.message, json.detail, json.error, json.title]
+                    .find { it instanceof String && !it.isBlank() }
+            detail = code instanceof Number || code instanceof String ? "errorCode=${code} " : ""
+            if (message) detail += message
+            if (json.errors instanceof Map || json.errors instanceof List) {
+                detail += " " + JsonOutput.toJson(json.errors)
+            }
+        } else if (json instanceof String) {
+            detail = json
+        } else if (json == null && !text.startsWith('{') && !text.startsWith('[')) {
+            detail = text
+        }
+        if (!detail?.trim()) {
+            return text.isEmpty() ? "响应正文为空。" : "响应中没有可识别的错误信息。"
+        }
+        return detail.replace(apiToken, "[redacted]").replaceAll(/[\p{Cntrl}]+/, " ").trim().take(512)
     }
 
     private static IOException challengeError(String context) {
