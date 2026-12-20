@@ -716,7 +716,7 @@ public final class SuperResolution implements Destroyable {
                     "SRAPI shutdown failed and retained provider owners for retry: " +
                             shutdownCode);
         }
-        #if (MC_VER > MC_1_20_1 && MC_VER < MC_26_2)
+        #if (MC_VER >= MC_1_20_1 && MC_VER < MC_26_2)
         NanoVGBackend.destroy();
         InteropResourcesPreprocessor.destroy();
         #endif
@@ -745,7 +745,7 @@ public final class SuperResolution implements Destroyable {
                             "Cannot destroy the graphics backend while an algorithm is active"));
         }
         throwAlgorithmFailure(algorithmFailure);
-        #if !(MC_VER > MC_1_20_1 && MC_VER < MC_26_2)
+        #if !(MC_VER >= MC_1_20_1 && MC_VER < MC_26_2)
         NanoVGBackend.destroy();
         InteropResourcesPreprocessor.destroy();
         #endif
