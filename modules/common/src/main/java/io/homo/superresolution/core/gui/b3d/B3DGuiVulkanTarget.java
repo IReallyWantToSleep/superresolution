@@ -36,6 +36,8 @@ import com.mojang.blaze3d.textures.GpuTextureView;
 #endif
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.renderpearl.backend.vulkan.VulkanConst;
+import io.homo.superresolution.common.minecraft.MinecraftUtils;
 import io.homo.superresolution.core.RenderSystems;
 import io.homo.superresolution.core.graphics.impl.framebuffer.FramebufferDescription;
 import io.homo.superresolution.core.graphics.impl.texture.TextureDescription;
@@ -88,7 +90,7 @@ public final class B3DGuiVulkanTarget implements AutoCloseable {
         texture = RenderSystem.getDevice().createTexture(
                 "SR UI Vulkan Target",
                 usage,
-                GpuFormat.RGBA8_UNORM,
+                MinecraftUtils.getMainRenderTarget().getColorTexture().getFormat(),
                 width,
                 height,
                 1,
@@ -110,7 +112,7 @@ public final class B3DGuiVulkanTarget implements AutoCloseable {
                 RenderSystems.vulkan().device(),
                 image,
                 imageView,
-                TextureFormat.RGBA8,
+                TextureFormat.fromVk(VulkanConst.toVk(MinecraftUtils.getMainRenderTarget().getColorTexture().getFormat())),
                 TextureType.Texture2D,
                 width,
                 height,
@@ -184,7 +186,6 @@ public final class B3DGuiVulkanTarget implements AutoCloseable {
     }
 
     public void copyBackgroundFrom(RenderTarget source) {
-        // Both render targets use the game's native image orientation.
         RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(
                 Objects.requireNonNull(source.getColorTexture(), "Game main target has no color texture"),
                 texture, 0, 0, 0, 0, 0, width, height);
