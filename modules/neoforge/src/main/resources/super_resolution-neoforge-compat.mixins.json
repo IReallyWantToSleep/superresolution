@@ -5,16 +5,16 @@
     "compatibilityLevel": "JAVA_21",
     "minVersion": "0.8",
     "client": [
+        "iris.DHCompatInternalMixin",
         "iris.GlFramebufferMixin",
         "reesessodiumoptions.TabFrameMixin",
         "simpleclouds.DefaultPipelineMixin",
         "simpleclouds.ShaderSupportPipelineMixin",
         "sodium.SodiumOptionsGUIMixin",
         "sodiumoptionsapi.SodiumOptionsTabFrameMixin",
-        "iris.DHCompatInternalMixin"
+        "tacz.ScopeLensRendererMixin"
     ],
     "mixins": [
-
     ],
     "injectors": {
         "defaultRequire": 1

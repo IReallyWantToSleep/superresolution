@@ -113,6 +113,14 @@
                     "compileOnly": true
                 },
                 {
+                    "name": "first-person-model",
+                    "version": "2.8.0"
+                },
+                {
+                    "name": "not-enough-animations",
+                    "version": "1.12.8"
+                },
+                {
                     "name": "distanthorizons",
                     "version": "2.3.4-b-1.21.1"
                 },
@@ -123,6 +131,11 @@
                 {
                     "name": "sodium-options-api",
                     "version": "neoforge-1.21.1-1.0.10"
+                },
+                {
+                    "name": "timeless-and-classics-zero",
+                    "version": "1.2.0-hotfix2",
+                    "compileOnly": false
                 },
                 {
                     "name": "simple-clouds",

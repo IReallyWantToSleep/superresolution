@@ -5,15 +5,15 @@
     "compatibilityLevel": "JAVA_8",
     "minVersion": "0.8",
     "client": [
+        "tacz.ScopeLensRendererMixin",
         "embeddium.DefaultChunkRendererMixin",
         "embeddium.EmbeddiumOptionMixin",
         "embeddium.ShaderChunkRendererMixin",
+        "oculus.DHCompatInternalMixin",
         "oculus.GlFramebufferMixin",
         "simpleclouds.DefaultPipelineMixin",
         "simpleclouds.ShaderSupportPipelineMixin",
-        "sodiumoptionsapi.SodiumOptionsTabFrameMixin",
-        "oculus.DHCompatInternalMixin"
-
+        "sodiumoptionsapi.SodiumOptionsTabFrameMixin"
     ],
     "mixins": [
     ],
