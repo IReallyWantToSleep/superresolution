@@ -26,7 +26,9 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.vulkan.VulkanConst;
 #else
+import com.mojang.blaze3d.vulkan.VulkanConst;
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.textures.AddressMode;
 import com.mojang.blaze3d.textures.FilterMode;
@@ -36,7 +38,7 @@ import com.mojang.blaze3d.textures.GpuTextureView;
 #endif
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.renderpearl.backend.vulkan.VulkanConst;
+
 import io.homo.superresolution.common.minecraft.MinecraftUtils;
 import io.homo.superresolution.core.RenderSystems;
 import io.homo.superresolution.core.graphics.impl.framebuffer.FramebufferDescription;
