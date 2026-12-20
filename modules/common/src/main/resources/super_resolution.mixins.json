@@ -12,6 +12,7 @@
         "core.GLXMixin",
         "core.MinecraftMixin",
         "core.OptionsMixin",
+        "core.RenderTargetMixin",
         "core.VKOnly_SuperResolutionFeatures",
         "core.accessor.FrontendCommandEncoderAccessor",
         "core.accessor.GlTextureAccessor",
