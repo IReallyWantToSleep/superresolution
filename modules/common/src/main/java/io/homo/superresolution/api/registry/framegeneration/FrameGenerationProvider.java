@@ -148,6 +148,15 @@ public interface FrameGenerationProvider {
         );
     }
 
+    /**
+     * Whether the external provider reported interpolated output after this logical
+     * frame. Read cached feedback here. Polling the SDK again can consume its counters.
+     * Providers without feedback leave host-side stabilization disabled.
+     */
+    default boolean reportedInterpolation(int logicalFrame) {
+        return false;
+    }
+
     /** Called once the external path's real frame has been submitted. */
     default void finishExternalFrame(
             FrameResources frameResources,

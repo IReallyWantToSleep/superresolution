@@ -22,6 +22,7 @@ package io.homo.superresolution.common.presentation.vulkan;
 import io.homo.superresolution.common.SuperResolution;
 import io.homo.superresolution.common.perf.FramePacingTrace;
 import io.homo.superresolution.core.graphics.vulkan.VulkanDevice;
+import io.homo.superresolution.core.streamline.Streamline;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.system.Platform;
@@ -73,7 +74,10 @@ final class PresentTimingSupport {
             VulkanPresentationContext context,
             MemoryStack stack
     ) {
-        if (!context.renderSystem().isPresentTimingEnabled()
+        // The interposer owns the driver presents. Its proxy IDs cannot reliably
+        // retire entries in our pending map, even with both extensions available.
+        if (Streamline.isInterposerLoaded()
+                || !context.renderSystem().isPresentTimingEnabled()
                 || !context.renderSystem().isPresentId2Enabled()) {
             return SurfaceSupport.disabled();
         }

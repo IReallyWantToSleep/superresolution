@@ -29,7 +29,7 @@ import io.homo.superresolution.common.config.SuperResolutionConfig;
 public final class FrameGenerationDescriptions {
     public static final String OFF_ID = "superresolution:off";
     public static final String BACKEND_AUTO_ID = "superresolution:auto";
-    private static final String WISTERIA_STREAMLINE_ID = "wisteria:streamline";
+    static final String WISTERIA_STREAMLINE_ID = "wisteria:streamline";
     private static final String WISTERIA_NGX_ID = "wisteria:ngx";
 
     private static boolean registered;

@@ -293,6 +293,10 @@ final class VulkanSwapchain {
     }
 
     public boolean present(FrameResources frame) {
+        if (!surface.isShown()) {
+            consumeWithoutPresent(frame);
+            return false;
+        }
         if (presentationRetired) {
             // Nothing presents any more. The frame-generation workers stay paused until
             // shutdown, so handing them a frame could block on a full queue.
@@ -359,6 +363,11 @@ final class VulkanSwapchain {
                 return presented;
             } finally {
                 FrameGeneration.finishExternalFrame(frame, submission.result());
+                // Give the interposer the frame immediately, but keep the render thread from
+                // starting another frame while Minecraft is still writing this capture.
+                if (submission.deferredCaptureWait()) {
+                    frame.awaitCaptureReady();
+                }
             }
         } catch (Throwable throwable) {
             externalTrace.complete(
@@ -500,11 +509,18 @@ final class VulkanSwapchain {
                 }
             }
 
-            // This runs on the render thread, so the blit waits for the captured frame on the GPU
-            // (see the submit below). An external frame generation provider may also submit work
-            // of its own that reads the captures, so wait on the CPU while one is enabled.
+            // Streamline tags inputs valid until present. Its Vulkan interposer waits for
+            // renderFinished (DLSS-G guide, section 16), signaled by the blit below after
+            // waiting on the capture timeline. Other providers may read during prepare.
+            boolean deferredCaptureWait = false;
             if (!onPresentThread && FrameGeneration.isFrameGenerationEnabled()) {
-                frame.awaitCaptureReady();
+                #if MC_VER == MC_26_4
+                deferredCaptureWait = frame.captureTimelineSemaphore() != VK_NULL_HANDLE
+                        && FrameGeneration.isStreamlineActive();
+                #endif
+                if (!deferredCaptureWait) {
+                    frame.awaitCaptureReady();
+                }
             }
             VulkanCommandBuffer commandBuffer = commandBuffers.acquire(device);
             commandBuffer.reset();
@@ -585,7 +601,7 @@ final class VulkanSwapchain {
                 blitTrace.close();
             }
 
-            return new ExternalPresentSubmission(imageIndex, externalResult);
+            return new ExternalPresentSubmission(imageIndex, externalResult, deferredCaptureWait);
         } catch (Throwable throwable) {
             if (!onPresentThread) {
                 FrameGeneration.disableFrameGeneration();
@@ -819,9 +835,6 @@ final class VulkanSwapchain {
             FramePacingTrace.Context timingContext,
             boolean lowLatencyLock
     ) {
-        if (!surface.isShown()) {
-            return VK_SUCCESS;
-        }
         IntSupplier operation = () -> {
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 VkPresentInfoKHR presentInfo = VkPresentInfoKHR.calloc(stack)
@@ -1888,8 +1901,8 @@ final class VulkanSwapchain {
 
     private record ExternalPresentSubmission(
             int imageIndex,
-
-            ExternalFrameGenerationDispatchResult result
+            ExternalFrameGenerationDispatchResult result,
+            boolean deferredCaptureWait
     ) {
     }
 }

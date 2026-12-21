@@ -167,6 +167,7 @@ public final class LowLatency {
     }
 
     public static void onDestructiveRebuild() {
+        FrameStartScheduler.resetStreamlinePacing();
         LowLatencyProvider active = lowLatency;
         if (active != null) {
             active.invalidatePacing();
@@ -233,6 +234,7 @@ public final class LowLatency {
     }
 
     private static void releaseProvider() {
+        FrameStartScheduler.resetStreamlinePacing();
         if (lowLatency != null) {
             lowLatency.release();
             lowLatency = null;

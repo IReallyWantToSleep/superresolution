@@ -18,12 +18,80 @@
 
 package io.homo.superresolution.common.gui;
 
+import io.homo.superresolution.common.SuperResolution;
+import io.homo.superresolution.core.RenderSystems;
+import io.homo.superresolution.core.graphics.impl.texture.ITexture;
 import io.homo.superresolution.core.gui.MaterialSymbol;
+import io.homo.superresolution.core.gui.core.backends.interfaces.IImage;
+import io.homo.superresolution.core.gui.core.backends.interfaces.IPaint;
 import io.homo.superresolution.core.gui.core.backends.render.RenderContext;
 import io.homo.superresolution.core.utils.Color;
+import io.homo.superresolution.core.utils.ImageLoader;
 import org.joml.Vector2f;
 
+import java.io.InputStream;
+
 public class LogoRenderer {
+    private static IImage memeLogoImage;
+    private static ITexture memeLogoRawTexture;
+    private static boolean loaded = false;
+    /*
+    public static MaterialSymbol Logo = new MaterialSymbol(null, null, null) {
+        @Override
+        public void render(RenderContext ctx, Color color, float iconSize, Vector2f position) {
+            ctx.save();
+            try {
+                if (!loaded) {
+                    try (InputStream inputStream = getClass().getResourceAsStream(
+                            "/assets/super_resolution/textures/gui/whatfuckthat.png")) {
+                        if (inputStream == null) {
+                            loaded = true;
+                            return;
+                        }
+                        memeLogoRawTexture = ImageLoader.load(
+                                RenderSystems.current().device(),
+                                inputStream
+                        );
+                    } catch (Throwable t) {
+                        SuperResolution.LOGGER.error("Failed to load configuration screen image", t);
+                        loaded = true;
+                        return;
+                    }
+                    if (memeLogoRawTexture != null) {
+                        memeLogoImage = ctx.createImage(memeLogoRawTexture);
+                    }
+                    loaded = true;
+                }
+
+                if (memeLogoImage == null || memeLogoRawTexture == null) {
+                    return;
+                }
+
+                float half = iconSize / 2f;
+
+                ctx.pushTransform();
+                ctx.translate(position.x, position.y);
+                ctx.scale(1.22f, 1.22f);
+
+                IPaint paint = ctx.imagePattern(
+                        -half, -half, iconSize, iconSize,
+                        memeLogoRawTexture.getWidth(), memeLogoRawTexture.getHeight(),
+                        0, 1.0f,
+                        memeLogoImage
+                );
+
+                ctx.beginPath();
+                ctx.paint(paint);
+                ctx.rect(-half, -half, iconSize, iconSize);
+                ctx.endPath(true);
+
+                ctx.popTransform();
+            } finally {
+                ctx.restore();
+            }
+        }
+    };*/
+
     public static MaterialSymbol Logo = new MaterialSymbol(null, null, null) {
         private LogoRenderer renderer = new LogoRenderer();
 
@@ -42,6 +110,8 @@ public class LogoRenderer {
             ctx.restore();
         }
     };
+
+
 
     public float getLogoWidth() {
         return 55.11f;

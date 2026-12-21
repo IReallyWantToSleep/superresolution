@@ -28,7 +28,6 @@ import io.homo.superresolution.common.presentation.window.PresentationWindowStat
 public final class VulkanPresentationWindow {
     private static VulkanPresentationContext context;
     private static VulkanSurface surface;
-    private static boolean shown;
     private static boolean initialized;
     private static boolean requestedVsync = false;
     private static Integer requestedNativePresentMode;
@@ -123,11 +122,10 @@ public final class VulkanPresentationWindow {
         }
         if (!presentationSurface.shouldClose()
                 && !presentationSurface.isMinimized()) {
-            boolean presented = presentationContext.present(frameResources);
-            if (presented && !shown) {
-                presentationSurface.show();
-                shown = true;
-            }
+            // Show on the window owner thread before any worker can acquire the first
+            // image. Skipping present after the blit would leave renderFinished signaled.
+            presentationSurface.show();
+            presentationContext.present(frameResources);
         } else {
             consumeRenderedFrame(presentationContext, frameResources);
         }
@@ -191,7 +189,6 @@ public final class VulkanPresentationWindow {
         FrameCaptureManager.shutdown();
         context = null;
         surface = null;
-        shown = false;
         requestedNativePresentMode = null;
     }
 

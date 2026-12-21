@@ -354,6 +354,24 @@ public final class FrameGeneration {
                 : FrameGenerationMode.OFF;
     }
 
+    /** Use the negotiated backend, including when the user's preference is AUTO. */
+    public static boolean isStreamlineActive() {
+        return Streamline.isInitialized() && FrameGenerationDescriptions.WISTERIA_STREAMLINE_ID.equals(activeId());
+    }
+
+    /** Only pace an external provider after it has actually reported interpolation. */
+    public static synchronized FrameGenerationMode externalPacingMode(int previousFrame) {
+        if (!initialized || !frameGenerationConfigured()) {
+            return FrameGenerationMode.OFF;
+        }
+        FrameGenerationProvider provider = activeProvider();
+        if (provider == null || provider.executionModel() != FrameGenerationExecutionModel.EXTERNAL_INTERPOSER
+                || !provider.reportedInterpolation(previousFrame)) {
+            return FrameGenerationMode.OFF;
+        }
+        return displayedModeWith(provider);
+    }
+
     public static synchronized FrameGenerationMode[] availableModes() {
         FrameGenerationProvider provider = activeProvider();
         if (!isSupportedWith(provider)) {

@@ -21,6 +21,7 @@ package io.homo.superresolution.common.lowlatency;
 import io.homo.superresolution.common.SuperResolution;
 import io.homo.superresolution.common.framegeneration.FrameGeneration;
 import io.homo.superresolution.common.debug.GpuHangWatchdog;
+import io.homo.superresolution.common.lowlatency.nv.StreamlineFramePacer;
 import io.homo.superresolution.common.minecraft.B3DVulkanBridge;
 import io.homo.superresolution.common.perf.FramePacingTrace;
 import io.homo.superresolution.common.perf.FrameRateLog;
@@ -31,8 +32,9 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.locks.LockSupport;
 
 /**
- * Starts each frame so that Minecraft's submission of it reaches the GPU just as frame generation
- * finishes the previous frame, while frame generation runs on Minecraft's Vulkan backend.
+ * The optional Streamline stabilizer holds real frames before Reflex.
+ * For application-managed Vulkan FG, this schedules submission to reach the GPU as frame
+ * generation finishes the previous frame.
  *
  * <p>Minecraft records a whole frame into one submission. Once the previous frame's work ends on
  * the GPU, the GPU still runs DLSS-G on it, so the next submission should land when DLSS-G ends:
@@ -92,6 +94,7 @@ public final class FrameStartScheduler {
     private static long lastHoldNanos;
     private static long lastLeadNanos;
     private static boolean applied;
+    private static final StreamlineFramePacer STREAMLINE_PACER = new StreamlineFramePacer();
 
     private FrameStartScheduler() {
     }
@@ -103,6 +106,21 @@ public final class FrameStartScheduler {
     public static void awaitFrameStart() {
         lastHoldNanos = 0L;
         scheduledThisFrame = false;
+
+        long streamlineDeadline = ENABLED ? STREAMLINE_PACER.beginFrame() : 0L;
+        if (streamlineDeadline > 0L) {
+            long start = System.nanoTime();
+            if (streamlineDeadline > start) {
+                try (FramePacingTrace.Span ignored =
+                             FramePacingTrace.INSTANCE.begin("streamline_frame_start_hold",
+                                     FramePacingTrace.Context.empty())) {
+                    sleepUntil(streamlineDeadline);
+                }
+                lastHoldNanos = System.nanoTime() - start;
+                FrameRateLog.onFrameStartHold(lastHoldNanos, 0L);
+            }
+        }
+
         boolean applies = ENABLED && applies();
         if (applies != applied) {
             applied = applies;
@@ -125,6 +143,13 @@ public final class FrameStartScheduler {
     /** Right after the low-latency sleep, when the frame's simulation starts. */
     public static void onSimulationStart() {
         simulationStartNanos = System.nanoTime();
+        if (ENABLED) {
+            STREAMLINE_PACER.onSimulationStart(simulationStartNanos);
+        }
+    }
+
+    static void resetStreamlinePacing() {
+        STREAMLINE_PACER.reset();
     }
 
     /** Right before Minecraft submits the frame's commands: remembers what that submit signals. */

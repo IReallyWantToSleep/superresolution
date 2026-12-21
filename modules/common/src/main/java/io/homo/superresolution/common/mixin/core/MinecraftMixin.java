@@ -20,6 +20,7 @@ package io.homo.superresolution.common.mixin.core;
 
 import com.mojang.blaze3d.platform.Window;
 import io.homo.superresolution.common.SuperResolution;
+import io.homo.superresolution.common.framegeneration.FrameGeneration;
 import io.homo.superresolution.common.lowlatency.LowLatency;
 import io.homo.superresolution.common.debug.GpuHangWatchdog;
 import io.homo.superresolution.common.lowlatency.FrameStartScheduler;
@@ -84,8 +85,27 @@ public abstract class MinecraftMixin {
         SuperResolution.onGameLoadFinished();
     }
 
-    @Inject(at = @At(value = "HEAD"), method = "runTick")
-    private void onRenderBegin(CallbackInfo ci) {
+    #if MC_VER == MC_26_4
+    @Unique
+    private boolean super_resolution$startedBeforePoll;
+
+    // 26.4 polls SDL immediately before runTick. Wait first so that input arriving
+    // during the frame cap and Reflex sleep can still affect this frame.
+    @Inject(method = "run", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/systems/RenderSystem;pollEvents(Lcom/mojang/blaze3d/platform/SDLEventHandler;)V"))
+    private void super_resolution$paceBeforeInput(CallbackInfo ci) {
+        super_resolution$startedBeforePoll = SuperResolution.gameIsLoaded && level != null
+                && B3DVulkanBridge.isB3DVulkanBackend()
+                && FrameGeneration.isStreamlineActive()
+                && FrameGeneration.externalPacingMode(GameFrameIndex.current()).isEnabled();
+        if (super_resolution$startedBeforePoll) {
+            super_resolution$beginFrame();
+        }
+    }
+    #endif
+
+    @Unique
+    private void super_resolution$beginFrame() {
         // Include Reflex pacing in the CPU frame delta used by GUI animations.
         PerformanceTracker.beginFrame();
         // Vulkan timestamps land a few frames after the work was recorded, so drain
@@ -94,8 +114,6 @@ public abstract class MinecraftMixin {
         if (SuperResolution.gameIsLoaded) {
             int frameIndex = GameFrameIndex.beginFrame();
             LowLatency.beginFrame(frameIndex);
-            // With frame generation on Minecraft's Vulkan backend, each frame starts so that its
-            // submission reaches the GPU as frame generation finishes the previous frame.
             FrameStartScheduler.awaitFrameStart();
             // Tracked on its own so the Frame chart's variance can be attributed. The
             // sleep stays inside the Frame sample by design (see above), but it is a
@@ -107,6 +125,18 @@ public abstract class MinecraftMixin {
             FrameStartScheduler.onSimulationStart();
             LowLatency.beginSimulation();
         }
+    }
+
+    @Inject(at = @At(value = "HEAD"), method = "runTick")
+    private void onRenderBegin(CallbackInfo ci) {
+        #if MC_VER == MC_26_4
+        if (!super_resolution$startedBeforePoll) {
+            super_resolution$beginFrame();
+        }
+        super_resolution$startedBeforePoll = false;
+        #else
+        super_resolution$beginFrame();
+        #endif
         if (B3DVulkanBridge.isB3DVulkanBackend()) {
             super_resolution$b3dVulkanFrame = true;
             PerformanceTracker.push("Frame");
